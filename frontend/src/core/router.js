@@ -1,0 +1,55 @@
+/* hash 路由 + 视图注册表 */
+import { state } from './store.js';
+import { shellHTML } from './shell.js';
+import { $ } from './ui.js';
+
+const routes = Object.create(null);
+
+/* 视图模块在导入时注册：key -> (parts) => html */
+function registerRoutes(map) {
+  Object.assign(routes, map);
+}
+
+function routeInfo() {
+  const raw = (location.hash || '#/home').replace(/^#\/?/, '').split('?')[0];
+  const parts = raw.split('/').filter(Boolean);
+  return { parts, raw };
+}
+
+function activeNav(parts) {
+  const p = parts[0] || 'home';
+  if (p === 'loop') return 'loops';
+  if (p === 'circuit' || p === 'eva') return 'circuits';
+  if (p === 'mobile') return 'mobile';
+  if (p === 'forms') return 'forms';
+  return p;
+}
+
+function tabKeyFor(parts) {
+  if (parts[0] === 'equipment') return 'eq:' + parts[1];
+  if (parts[0] === 'circuit') return 'circ:' + parts[1];
+  if (parts[0] === 'eva') return 'eva:' + parts[1];
+  if (parts[0] === 'loop') return 'loop:' + parts[1];
+  return null;
+}
+
+function render() {
+  const { parts } = routeInfo();
+  const qs = location.hash.split('?')[1] || '';
+  const tp = new URLSearchParams(qs).get('tab');
+  const tk = tabKeyFor(parts);
+  if (tp && tk) state.tab[tk] = tp;
+  const vp = new URLSearchParams(qs).get('view');
+  if (vp && (parts[0] === 'home' || parts.length === 0)) state.dash = vp;
+  const root = document.getElementById('app');
+  root.innerHTML = shellHTML(activeNav(parts));
+  const view = $('#view');
+  const head = parts[0] || 'home';
+  const handler = routes[head] || routes.__default;
+  view.innerHTML = handler ? handler(parts) : '<div class="pad"><div class="empty">页面不存在</div></div>';
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', render);
+
+export { registerRoutes, routeInfo, activeNav, tabKeyFor, render };

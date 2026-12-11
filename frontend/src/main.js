@@ -1,0 +1,21 @@
+import './styles/theme.css';
+import './data/db.js';
+import './lib/charts.js';
+import './views/shared.js';
+import './views/equipment.js';
+import './views/circuit.js';
+import './views/eva.js';
+import './views/loop.js';
+import './views/loop-ledger.js';
+import './views/dashboard.js';
+import './views/rbi-view.js';
+import './views/inspector.js';
+import './views/cmf.js';
+import './views/knowledge.js';
+import './views/generic.js';
+import './app/flows.js';
+import './app/barriers.js';
+import './app/events.js';
+import { render } from './core/router.js';
+
+render();
