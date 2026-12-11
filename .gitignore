@@ -1,10 +1,24 @@
-# 只提交前端工程，其余为本地资料
+# 只提交前后端源码，其余为本地资料
 
 # 改造前的静态原型存档（本地回滚用）
 _legacy/
 
 # 视频抽帧、截图、核对脚本（本地还原依据，体积大）
 _ref/
+
+# Python 虚拟环境与缓存
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 本地环境变量
+.env
+.env.local
 
 # 系统与编辑器
 .DS_Store
