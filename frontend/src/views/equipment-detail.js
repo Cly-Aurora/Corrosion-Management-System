@@ -1194,8 +1194,7 @@ function renderEquipmentDetail(equipment) {
     default: body = renderRiskTab(ctx);
   }
 
-  return `<div class="eqd-root" data-equipment-detail="${esc(e.id || '')}"><div class="eqd-canvas">
-    ${renderTopline(e)}
+  return `<div class="eqd-root" data-equipment-detail="${esc(e.id || '')}">${renderTopline(e)}<div class="eqd-canvas">
     <article class="eqd-panel">
       ${renderHead(e, members, tasks, model)}
       ${renderMetrics(e, model, key, ctx.loop)}

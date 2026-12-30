@@ -477,12 +477,11 @@ function viewHome() {
   const scopeOptions = `<option value="ALL"${scope === 'ALL' ? ' selected' : ''}>全部回路 (${allLoops.length})</option>`
     + allLoops.map(lp => `<option value="${esc(lp.id)}"${scope === lp.id ? ' selected' : ''}>${esc(lp.id)} · ${esc(lp.name || lp.id)}</option>`).join('');
 
-  return `<div class="pagehead dash-headbar">
+  return `<div class="dash-headbar">
     <h1 class="dash-title"><span class="dash-title-dot"></span>驾驶舱 · 设备工程师工作台</h1>
     <select id="dash-scope-select" class="dash-scope-select" aria-label="回路作用域">${scopeOptions}</select>
-    <span class="chip blue">GB/T 30579-2022 第 5 章</span>
     <div class="right">
-      <button type="button" class="btn" data-action="dash-refresh">⟳ 刷新</button>
+      <button type="button" class="btn sm" data-action="dash-refresh">⟳ 刷新</button>
     </div>
   </div>
   <div class="dash-wrap">
@@ -547,7 +546,8 @@ function viewHome() {
                 : c.iowUk > 0
                   ? `<span class="chip grey">未知 ${c.iowUk}</span>`
                   : '<span class="chip green">正常</span>';
-            return `<tr>
+            const rowCls = c.overdue > 0 ? 'cmf-row-high' : c.pendingConfirm > 0 ? 'cmf-row-warn' : c.status === '在期' ? 'cmf-row-ok' : '';
+            return `<tr class="${rowCls}">
               <td><span class="lnk" data-action="go" data-hash="#/loop/${esc(encodeURIComponent(c.loop))}"><b>${esc(c.name)}</b></span></td>
               <td style="font-family:Consolas,monospace;font-weight:600">${esc(c.loop)}</td>
               <td class="num">${c.memberCount}</td>

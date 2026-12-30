@@ -2,7 +2,7 @@
 import DB from '../data/db.js';
 import { ui } from '../core/store.js';
 import { render, registerRoutes } from '../core/router.js';
-import { esc, statusChip, pageHead } from '../core/ui.js';
+import { esc, statusChip } from '../core/ui.js';
 import { tasksForAsset } from '../core/tasks.js';
 import { assetPartCount } from '../core/parts.js';
 import { renderEquipmentDetail } from './equipment-detail.js';
@@ -99,6 +99,30 @@ function filteredEquipment(allLoops) {
   });
 }
 
+function buildSectionDisplayLabels(secEntries) {
+  const names = secEntries.map(([k]) => String(k || ''));
+  const labels = new Map();
+  let prefix = '';
+  if (names.length >= 2) {
+    const first = names[0];
+    let sharedLen = first.length;
+    for (let i = 1; i < names.length; i += 1) {
+      let j = 0;
+      const cur = names[i];
+      while (j < sharedLen && j < cur.length && first[j] === cur[j]) j += 1;
+      sharedLen = j;
+    }
+    const raw = first.slice(0, sharedLen);
+    const cut = raw.lastIndexOf('_');
+    if (cut >= 0) prefix = raw.slice(0, cut + 1);
+  }
+  names.forEach(name => {
+    const suffix = prefix && name.startsWith(prefix) ? name.slice(prefix.length) : name;
+    labels.set(name, suffix || name);
+  });
+  return labels;
+}
+
 function viewEquipmentList() {
   const all = Array.isArray(DB.equipment) ? DB.equipment : [];
   const { allLoops } = getScopedLoops(DB.loopDataMap, DB.loopLedger, 'ALL');
@@ -110,6 +134,7 @@ function viewEquipmentList() {
     const k = e.section || '未分类';
     secMap.set(k, (secMap.get(k) || 0) + 1);
   });
+  const sectionLabels = buildSectionDisplayLabels(Array.from(secMap.entries()));
   const secNodes = Array.from(secMap.entries()).filter(([k]) => !tq || k.toLowerCase().includes(tq));
   const loopNodes = allLoops.filter(lp => {
     if (!tq) return true;
@@ -117,23 +142,25 @@ function viewEquipmentList() {
   });
 
   const treeHTML = ui.eqTreeTab === 'loop'
-    ? `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL">
+    ? `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL" title="全部回路资产">
          <span>🔗</span><span>全部回路资产</span><span class="cnt">${all.length}</span>
        </div>
        ${loopNodes.map(lp => {
          const cnt = assetsForLoopScope(all, [lp], false).length;
          const label = lp.name ? `${lp.id} ${lp.name}` : lp.id;
-         return `<div class="atree-node child ${ui.eqNode === lp.id ? 'on' : ''}" data-action="eq-node" data-node="${esc(lp.id)}">
+         return `<div class="atree-node child ${ui.eqNode === lp.id ? 'on' : ''}" data-action="eq-node" data-node="${esc(lp.id)}" title="${esc(label)}">
            <span>▸</span><span>${esc(label)}</span><span class="cnt">${cnt}</span>
          </div>`;
        }).join('')}`
-    : `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL">
+    : `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL" title="全部纳管资产（${esc(DB.plant)}）">
          <span>🏭</span><span>全部纳管资产（${esc(DB.plant)}）</span><span class="cnt">${all.length}</span>
        </div>
-       ${secNodes.map(([sec, cnt]) => `
-         <div class="atree-node child ${ui.eqNode === sec ? 'on' : ''}" data-action="eq-node" data-node="${esc(sec)}">
-           <span>▸</span><span>${esc(sec)}</span><span class="cnt">${cnt}</span>
-         </div>`).join('')}`;
+       ${secNodes.map(([sec, cnt]) => {
+         const display = sectionLabels.get(sec) || sec;
+         return `<div class="atree-node child ${ui.eqNode === sec ? 'on' : ''}" data-action="eq-node" data-node="${esc(sec)}" title="${esc(sec)}">
+           <span>▸</span><span>${esc(display)}</span><span class="cnt">${cnt}</span>
+         </div>`;
+       }).join('')}`;
 
   const eqCount = all.filter(e => !e.isPipe).length;
   const pipeCount = all.length - eqCount;
@@ -157,12 +184,13 @@ function viewEquipmentList() {
         ? '<span class="muted">无待裁</span>'
         : '<span class="muted">待核认工况</span>';
     const progFillStyle = pct === 100 ? `width:${pct}%;background:var(--green)` : `width:${pct}%`;
+    const rowCls = badge.includes('超期') ? 'cmf-row-high' : badge.includes('待确认') ? 'cmf-row-warn' : badge.includes('在期') ? 'cmf-row-ok' : '';
 
-    return `<tr>
+    return `<tr class="${rowCls}">
       <td><span class="lnk" data-action="go" data-hash="#/equipment/${esc(e.id)}"><b>${esc(e.id)}</b></span></td>
       <td><div class="cell-main">${esc(e.short)}</div><div class="cell-sub">${esc(e.group)}${partCount ? ` · 部件 ${partCount} 个` : ''}</div></td>
       <td class="small">${esc(e.material)}</td>
-      <td><div class="cell-main">${tempText}</div><div class="cell-sub">${pressText}</div></td>
+      <td class="comp-mono"><div class="cell-main">${tempText}</div><div class="cell-sub">${pressText}</div></td>
       <td><div class="cell-main">${esc(e.section || '—')}</div><div class="cell-sub">${loopHtml}</div></td>
       <td>
         <div class="dash-prog-wrap">
@@ -176,8 +204,11 @@ function viewEquipmentList() {
   }).join('');
 
   return `
-  ${pageHead('设备资产台账', { close: false, badge: `<span class="chip grey">共 ${all.length} 项</span>` })}
-  <div class="pad">
+  <div class="dash-headbar">
+    <h1 class="dash-title"><span class="dash-title-dot"></span>设备资产台账</h1>
+    <span class="chip grey">共 ${all.length} 项</span>
+  </div>
+  <div class="comp-wrap">
     <div class="asset-split">
       <aside class="asset-tree">
         <div class="asset-tree-head">

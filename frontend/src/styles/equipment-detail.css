@@ -5,38 +5,38 @@
    ===================================================================== */
 .eqd-root {
   color-scheme: light;
-  --eqd-canvas: #f7f8fa;
+  --eqd-canvas: var(--canvas, #f7f8fa);
   --eqd-surface: #ffffff;
   --eqd-subtle: #f5f6f8;
-  --eqd-ink: #22282e;
-  --eqd-ink-2: #4a5560;
-  --eqd-muted: #556575;
+  --eqd-ink: var(--ink, #22282e);
+  --eqd-ink-2: var(--ink-2, #4a5560);
+  --eqd-muted: var(--muted, #5c6a77);
   --eqd-fs-xs: 12px;
   --eqd-fs-sm: 13px;
   --eqd-fs-base: 14px;
   --eqd-fs-md: 15px;
   --eqd-fs-lg: 17px;
   --eqd-fs-xl: 21px;
-  --eqd-line: #e1e5e9;
-  --eqd-line-2: #cfd8e0;
+  --eqd-line: var(--line, #e1e5e9);
+  --eqd-line-2: var(--border-ctrl, #cfd8e0);
   --eqd-line-3: #9eb1c1;
-  --eqd-accent: #2b7cd3;
-  --eqd-accent-hover: #1f66b4;
-  --eqd-accent-ink: #1668b3;
-  --eqd-accent-soft: #e8f2fb;
-  --eqd-accent-line: #c6ddf3;
-  --eqd-warn-fg: #8a6400;
-  --eqd-warn-bg: #fdf6e0;
-  --eqd-warn-border: #f0dda3;
-  --eqd-ok-fg: #4a7d20;
-  --eqd-ok-bg: #eef6e4;
-  --eqd-ok-border: #cfe3b6;
-  --eqd-danger-fg: #a83b36;
-  --eqd-danger-bg: #fbeceb;
-  --eqd-danger-border: #efc6c3;
-  --eqd-info-fg: #1e63a8;
-  --eqd-info-bg: #e8f2fb;
-  --eqd-info-border: #c6ddf3;
+  --eqd-accent: var(--c-blue-main, #2b7cd3);
+  --eqd-accent-hover: var(--blue-dark, #1f66b4);
+  --eqd-accent-ink: var(--c-blue-fg, #1668b3);
+  --eqd-accent-soft: var(--c-blue-bg, #e8f2fb);
+  --eqd-accent-line: var(--c-blue-line, #c6ddf3);
+  --eqd-warn-fg: var(--c-amber-fg, #8a6400);
+  --eqd-warn-bg: var(--c-amber-bg, #fdf6e0);
+  --eqd-warn-border: var(--c-amber-line, #f0dda3);
+  --eqd-ok-fg: var(--c-green-fg, #4a7d20);
+  --eqd-ok-bg: var(--c-green-bg, #eef6e4);
+  --eqd-ok-border: var(--c-green-line, #cfe3b6);
+  --eqd-danger-fg: var(--c-red-fg, #a83b36);
+  --eqd-danger-bg: var(--c-red-bg, #fbeceb);
+  --eqd-danger-border: var(--c-red-line, #efc6c3);
+  --eqd-info-fg: var(--c-blue-fg, #1e63a8);
+  --eqd-info-bg: var(--c-blue-bg, #e8f2fb);
+  --eqd-info-border: var(--c-blue-line, #c6ddf3);
   --eqd-mono: Consolas, "Cascadia Mono", "Microsoft YaHei UI", monospace;
   --eqd-sans: "Segoe UI", "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
   min-height: calc(100vh - 90px);
@@ -51,15 +51,18 @@
 }
 .eqd-root a { color: inherit; text-decoration: none; }
 .eqd-root button { font-family: inherit; }
-.eqd-canvas { padding: 10px 16px 24px; }
+.eqd-canvas { padding: 10px 14px 24px; }
 
 /* ---------- 顶部：返回 / 面包屑 / 轻按钮 ---------- */
 .eqd-topline {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 30px;
-  margin: 0 2px 8px;
+  min-height: 46px;
+  padding: 8px 14px;
+  margin: 0;
+  background: #fff;
+  border-bottom: 1px solid var(--eqd-line);
   gap: 12px;
 }
 .eqd-crumbs { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--eqd-muted); font-size: var(--eqd-fs-base); }
@@ -76,10 +79,10 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: var(--ctrl-h, 28px);
   padding: 0 12px;
   border: 1px solid var(--eqd-line-2);
-  border-radius: 4px;
+  border-radius: var(--radius-sm, 4px);
   background: var(--eqd-surface);
   color: var(--eqd-ink-2);
   font-size: var(--eqd-fs-sm);
@@ -96,13 +99,13 @@
 .eqd-btn.eqd-btn-primary { background: var(--eqd-accent); border-color: var(--eqd-accent); color: #ffffff; font-weight: 600; }
 .eqd-btn.eqd-btn-primary:hover { background: var(--eqd-accent-hover); border-color: var(--eqd-accent-hover); }
 .eqd-btn.eqd-btn-soft { border-color: var(--eqd-accent-line); color: var(--eqd-accent-ink); background: #ffffff; }
-.eqd-btn.eqd-btn-sm { height: 26px; padding: 0 9px; font-size: var(--eqd-fs-xs); }
+.eqd-btn.eqd-btn-sm { height: var(--ctrl-h, 28px); padding: 0 9px; font-size: var(--eqd-fs-xs); }
 
 /* ---------- 主面板 ---------- */
 .eqd-panel {
   background: var(--eqd-surface);
-  border: 1px solid var(--eqd-line-2);
-  border-radius: 7px;
+  border: 1px solid var(--eqd-line);
+  border-radius: var(--radius-sm, 4px);
   box-shadow: 0 1px 1px rgba(19, 38, 49, .03);
   overflow: hidden;
 }
@@ -195,7 +198,8 @@
 
 /* ---------- 4 个常驻决策锚点 ---------- */
 .eqd-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--eqd-line); }
-.eqd-metric { min-width: 0; padding: 11px 20px 10px; border-right: 1px solid var(--eqd-line); }
+.eqd-metric { min-width: 0; padding: 10px 16px; border-right: 1px solid var(--eqd-line); transition: background .15s; }
+.eqd-metric:hover { background: #f8fbfe; }
 .eqd-metric:last-child { border-right: 0; }
 .eqd-metric-label { display: flex; align-items: center; gap: 5px; color: var(--eqd-muted); font-size: var(--eqd-fs-sm); line-height: 1.4; }
 .eqd-metric-value {
@@ -206,7 +210,7 @@
   margin-top: 5px;
   color: var(--eqd-ink);
   font-size: 24px;
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -.025em;
   white-space: nowrap;

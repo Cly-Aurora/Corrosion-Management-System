@@ -199,7 +199,8 @@ function viewLoopList() {
     const memberCount = Array.isArray(lp.members) ? lp.members.length : 0;
     const pct = stats.totalUnits ? Math.round((stats.confirmed / stats.totalUnits) * 100) : 0;
     const plantText = [lp.plant, lp.process].filter(Boolean).join(' / ') || '—';
-    return `<tr>
+    const rowCls = stats.taskCounts.overdue > 0 ? 'cmf-row-high' : stats.taskCounts.pendingConfirm > 0 ? 'cmf-row-warn' : stats.covStatus === '在期' ? 'cmf-row-ok' : '';
+    return `<tr class="${rowCls}">
       <td><span class="lnk cmf-mono" data-action="go" data-hash="#/loop/${esc(lp.id)}">${esc(lp.id)}</span></td>
       <td><span class="lnk" data-action="go" data-hash="#/loop/${esc(lp.id)}">${esc(lp.name || lp.id)}</span></td>
       <td>${esc(plantText)}</td>
