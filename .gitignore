@@ -29,3 +29,18 @@ Thumbs.db
 
 # 执行过程记录（本地工作区）
 .superpowers/
+
+# 测试文件（本地）
+frontend/tests/
+backend/tests/
+pytest.ini
+
+# 备份与运行态数据
+backups/
+backend/backups/
+backend/data/workspace_state.json
+
+# 本地文档与工具配置
+docs/
+HANDOVER_PLAN.md
+.agents/
