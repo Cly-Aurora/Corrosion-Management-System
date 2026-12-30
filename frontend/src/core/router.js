@@ -44,12 +44,17 @@ function render() {
   if (curHash !== lastRouteHash) {
     if (parts[0] === 'schedules') {
       const params = new URLSearchParams(qs);
+      const tabParam = params.get('tab');
       if (params.has('status') || params.has('q')) {
         ui.schedFilter = params.get('status') || '全部';
         ui.schedQuery = params.get('q') || '';
+        if (ui.schedulesView) ui.schedulesView.activeTab = 'tasks';
+      } else if (tabParam && ['tasks', 'gaps', 'audit'].includes(tabParam)) {
+        if (ui.schedulesView) ui.schedulesView.activeTab = tabParam;
       } else if (lastRouteHash.startsWith('#/schedules?') && curHash === '#/schedules') {
         ui.schedFilter = '全部';
         ui.schedQuery = '';
+        if (ui.schedulesView) ui.schedulesView.activeTab = 'tasks';
       }
     }
     lastRouteHash = curHash;

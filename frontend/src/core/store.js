@@ -94,6 +94,52 @@ const ui = {
     memberQuery: '',
     taskStatus: '全部',
     taskMechFilter: ''
+  },
+  componentsView: {
+    scope: 'ALL',
+    activeTab: 'triage',
+    stageFilter: 'all',
+    triageKind: 'ALL',
+    triageQuery: '',
+    regKind: 'ALL',
+    regPartType: 'ALL',
+    regCondFilter: 'ALL',
+    regMechFilter: 'ALL',
+    regQuery: '',
+    drawerUnitId: null,
+    drawerStep: 'cond',
+    pendingMultiDisable: null,
+    syncedCompSelected: null,
+    lastListIds: []
+  },
+  cmlView: {
+    scope: 'ALL',
+    activeTab: 'register',
+    regKind: 'ALL',
+    regStatus: 'ALL',
+    regPosition: 'ALL',
+    regQuery: '',
+    badSource: '全部来源',
+    badType: '全部类型',
+    badSeverity: '全部',
+    badQuery: '',
+    drawerCmlName: null,
+    drawerFocusSource: null,
+    hiddenSources: {},
+    lastListNames: []
+  },
+  schedFilter: '全部',
+  schedQuery: '',
+  schedulesView: {
+    scope: 'ALL',
+    activeTab: 'tasks',
+    typeFilter: '全部类型',
+    auditFilter: '全部',
+    auditQuery: '',
+    drawerTaskId: null,
+    echSource: '全部来源',
+    echQuery: '',
+    expandedEchId: null
   }
 };
 

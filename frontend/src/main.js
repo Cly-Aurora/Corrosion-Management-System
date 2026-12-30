@@ -5,6 +5,7 @@ import './lib/charts.js';
 import './views/shared.js';
 import './views/equipment.js';
 import './views/components.js';
+import './views/cml.js';
 import './views/schedules.js';
 import './views/circuit.js';
 import './views/eva.js';
