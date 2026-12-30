@@ -11,6 +11,29 @@ function defRows(pairs, cols = 2) {
   return `<div class="deflist">${cells.join('')}</div>`;
 }
 
+function triggerCellHTML(t) {
+  const type = t.triggerType || '人工创建';
+  const cls = {
+    'IOW越界': 'red',
+    '腐蚀速率超阈值': 'amber',
+    '腐蚀速率突增': 'red',
+    '单次壁厚骤降': 'amber',
+    '半寿命预警': 'amber',
+    '未覆盖机理': 'blue',
+    '人工创建': 'grey'
+  }[type] || 'grey';
+  const evidence = Array.isArray(t.triggerEvidence) ? t.triggerEvidence : [];
+  const items = evidence.slice().reverse().map(ev => {
+    const summary = ev.summary || ev.message || ev.type || '触发记录';
+    return `<li title="${esc(ev.detectedAt || '')}">${esc(summary)}</li>`;
+  }).join('');
+  const dismissed = t.status === '已驳回'
+    ? `<div class="cell-sub">已归档：${esc(t.dismissReason || '误报驳回')}</div>`
+    : '';
+  const empty = type === '人工创建' ? '工程师手工创建任务' : (type === '未覆盖机理' ? '识别到未覆盖的损伤机理' : '暂无补充快照');
+  return `<div class="trigger-cell"><span class="trigger-badge ${cls}">${esc(type)}</span>${dismissed}${items ? `<ul class="trigger-evidence">${items}</ul>` : `<div class="cell-sub">${esc(empty)}</div>`}</div>`;
+}
+
 function hxDiagram(highlight = []) {
   let tubes = '';
   for (let r = 1; r <= 4; r++) {
@@ -35,7 +58,7 @@ function scheduleTable() {
     const bars = years.map((y, i) => i === start ? `<td colspan="${len}" class="tlcell"><div class="tlbar">${esc(s.desc.slice(0, 4))}</div></td>` : (i > start && i < start + len ? '' : '<td style="width:44px"></td>')).join('');
     return `<tr>
       <td><span class="chk"></span></td>
-      <td><span class="lnk" data-action="toast" data-msg="已打开计划 ${s.id}（原型）">${s.id}</span></td>
+      <td>${esc(s.id)}</td>
       <td>${s.type}</td><td>${s.next}</td><td>${esc(s.desc)}</td><td>${s.circuit}</td>
       <td>${statusChip(s.pending)}</td><td>${s.category}</td><td>${s.last}</td>
       <td>${statusChip(s.status)}</td><td class="num">${s.diff}</td><td class="num">${s.interval}</td>
@@ -44,13 +67,12 @@ function scheduleTable() {
     </tr>`;
   }).join('');
   return `<div class="gridwrap">
-    <div class="gridtools">${['新增', '删除', '复制', '筛选', '上传', '下载', '模板'].map((n, i) => `<span class="ti" data-action="toast" data-msg="原型未启用「${n}」">${['＋', '－', '⧉', '▤', '⇪', '⇩', '⌗'][i]}</span>`).join('')}
-      <span class="tsep"></span><span class="gsearch"><input placeholder="输入关键字"><span class="mag">⌕</span></span></div>
+    <div class="gridtools"><span class="gsearch"><input placeholder="输入关键字"><span class="mag">⌕</span></span></div>
     <div class="grid-scroll">
       <table class="grid" style="min-width:1180px">
         <thead><tr>
           <th style="width:30px"></th><th>计划号</th><th>计划类型</th><th>下次检验日期</th><th>说明</th>
-          <th>回路</th><th>待处理</th><th>类别</th><th>上次检验日期</th><th>状态</th><th>差值</th><th>剩余间隔</th>
+          <th>回路</th><th>待处理</th><th>类别</th><th>上次检验日期</th><th>状态</th><th class="num">差值</th><th class="num">剩余间隔</th>
           ${years.map(y => `<th style="width:44px;text-align:center">${y}</th>`).join('')}
           <th>计划驱动因素</th>
         </tr></thead>
@@ -62,32 +84,42 @@ function scheduleTable() {
 }
 
 function cmlGrid() {
+  const ledgerText = value => {
+    const text = String(value == null ? '' : value).trim();
+    return text ? esc(text) : '—';
+  };
+  const ledgerNumber = (value, digits) => {
+    if (value == null || value === '') return '—';
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(digits) : '—';
+  };
   const cols = [
     { label: '', w: '26px' }, { label: '监测点', w: '60px' }, { label: '描述' }, { label: '类型', w: '52px' },
-    { label: '更新厚度', w: '78px' }, { label: '要求检验方法', w: '96px' },
-    { label: '实测值 (mm)', w: '92px' }, { label: '特征壁厚', w: '78px' },
-    { label: '位置', w: '62px' }, { label: '最大腐蚀速率', w: '92px' },
-    { label: '上次测量日期', w: '100px' }, { label: '上次测量值 (mm)', w: '108px' },
-    { label: '图号', w: '88px' }, { label: 'EVA 行', w: '58px' }, { label: 'EVA 列', w: '58px' }
+    { label: '更新厚度', w: '78px', num: true }, { label: '要求检验方法', w: '96px' },
+    { label: '台账参考值 (mm)', w: '108px', num: true }, { label: '特征壁厚', w: '78px', num: true },
+    { label: '位置', w: '62px' }, { label: '台账参考速率', w: '92px', num: true },
+    { label: '台账参考日期', w: '100px' }, { label: '台账参考值 (mm)', w: '108px', num: true },
+    { label: '图号', w: '88px' }, { label: 'EVA 行', w: '58px', num: true }, { label: 'EVA 列', w: '58px', num: true }
   ];
-  const rows = DB.cmls.map(c => `<tr>
+  const cmls = Array.isArray(DB.cmls) ? DB.cmls : [];
+  const rows = cmls.map(c => `<tr data-cml-name="${esc(c && c.name != null ? c.name : '')}">
     <td><span class="pen">✎</span></td>
-    <td><span class="lnk" data-action="toast" data-msg="已打开监测点 ${c.name}（原型）">${c.name}</span></td>
-    <td>${c.desc}</td><td>${c.type}</td>
-    <td class="num">${c.renewal.toFixed(2)}</td><td>${c.method}</td>
-    <td class="num">${c.measuredJit || '2.4'}</td><td class="num">${c.charTk.toFixed(2)}</td>
-    <td>${c.position}</td><td class="num">${c.maxCr.toFixed(2)}</td>
-    <td>${c.lastDate}</td><td class="num"><span class="tag-y">${c.lastValue.toFixed(3)}</span></td>
-    <td>${c.drawing}</td><td class="num">${c.evaRow}</td><td class="num">${c.evaCol}</td>
+    <td>${esc(c && c.name != null ? c.name : '')}</td>
+    <td>${ledgerText(c && c.desc)}</td><td>${ledgerText(c && c.type)}</td>
+    <td class="num">${ledgerNumber(c && c.renewal, 2)}</td><td>${ledgerText(c && c.method)}</td>
+    <td class="num">${ledgerNumber(c && c.lastValue, 3)}</td><td class="num">${ledgerNumber(c && c.charTk, 2)}</td>
+    <td>${ledgerText(c && c.position)}</td><td class="num">${ledgerNumber(c && c.maxCr, 2)}</td>
+    <td>${ledgerText(c && c.lastDate)}</td><td class="num"><span class="tag-y">${ledgerNumber(c && c.lastValue, 3)}</span></td>
+    <td>${ledgerText(c && c.drawing)}</td><td class="num">${ledgerNumber(c && c.evaRow, 0)}</td><td class="num">${ledgerNumber(c && c.evaCol, 0)}</td>
   </tr>`).join('');
   return `<div class="gridwrap">
-    <div class="gridtools">${['新增', '删除', '复制', '筛选', '上传', '下载', '模板', '图表'].map((n, i) => `<span class="ti" data-action="toast" data-msg="原型未启用「${n}」">${['＋', '－', '⧉', '▤', '⇪', '⇩', '⌗', '◫'][i]}</span>`).join('')}
-      <span class="tsep"></span><span class="gsearch"><input placeholder="输入关键字" data-filter="cml"><span class="mag">⌕</span></span></div>
+    <div class="gridtools"><span class="gsearch"><input placeholder="输入关键字" data-filter="cml"><span class="mag">⌕</span></span></div>
     <div class="grid-scroll"><table class="grid" id="cml" style="min-width:1120px">
-      <thead><tr>${cols.map(c => `<th style="width:${c.w || 'auto'}">${c.label}</th>`).join('')}</tr></thead>
+      <thead><tr>${cols.map(c => `<th${c.num ? ' class="num"' : ''} style="width:${c.w || 'auto'}">${c.label}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div class="gridfoot"><span>每页条数</span><span class="pager"><b>25</b> ▾</span></div>
+    <div class="gridfoot" data-cml-ledger-note><span>台账字段仅历史参考，不参与四来源实测/速率；来源化测厚见设备详情→测厚点位及趋势。</span></div>
   </div>`;
 }
 
@@ -112,57 +144,4 @@ function circuitSpecsInner() {
   </table><div class="gridfoot"><span>每页条数</span><span class="pager"><b>25</b> ▾</span></div></div>`;
 }
 
-function corrosionMiniTable() {
-  return `<table class="plain" style="max-width:560px;margin-top:8px;font-size:10.5px">
-    <tr><th style="width:200px">内部 / 外部</th><th>数值</th></tr>
-    <tr><td>内部</td><td>碳钢 + 内衬金属复合层</td></tr>
-    <tr><td>外部</td><td>碳钢</td></tr>
-    <tr><td>典型操作温度</td><td>最低 -0.5 / 最高 160</td></tr>
-  </table>`;
-}
-
-function dmMiniTable() {
-  return `<div class="gridwrap"><table class="grid">
-    <thead><tr><th style="width:26px"></th><th>降级机制</th><th>代码</th><th>类别</th><th class="num">缓解后速率</th><th class="num">未缓解速率</th><th class="num">屏障</th><th>状态</th></tr></thead>
-    <tbody>${DB.dms.map(d => `<tr>
-      <td><span class="pen">✎</span></td>
-      <td><span class="lnk" data-action="go" data-hash="#/loop/INPEXS4-CEMD"><b>${esc(d.name)}</b></span></td>
-      <td>${d.code}</td><td>${d.category}</td><td class="num">${d.mitigated.toFixed(2)}</td><td class="num">${d.unmitigated.toFixed(2)}</td>
-      <td class="num">${d.barriers}</td><td>${statusChip(d.status === 'green' ? '绿色' : d.status === 'amber' ? '琥珀色' : '黄色')}</td>
-    </tr>`).join('')}</tbody></table>
-    <div class="gridfoot"><span>每页条数</span><span class="pager"><b>25</b> ▾</span></div></div>`;
-}
-
-function iowMiniTable() {
-  return `<div class="gridwrap"><table class="grid">
-    <thead><tr><th style="width:26px"></th><th>变量</th><th>PI 位号</th><th>PI 描述</th><th>PI 数值</th><th>完整性下限</th><th>完整性上限</th><th>测量频率</th><th>分级</th><th>状态</th></tr></thead>
-    <tbody>${DB.iows.map(i => `<tr>
-      <td><span class="pen">✎</span></td><td>${i.variable}</td><td>${i.tag}</td><td>${esc(i.desc)}</td><td class="num">${i.value}</td>
-      <td class="num">${i.iMin || '—'}</td><td class="num">${i.iMax || '—'}</td><td>${i.freq}</td><td>${i.classification}</td>
-      <td>${statusChip(i.status === 'green' ? '已连接' : i.status === 'amber' ? '未关联' : '超限')}</td>
-    </tr>`).join('')}</tbody></table>
-    <div class="gridfoot"><span>每页条数</span><span class="pager"><b>25</b> ▾</span></div></div>`;
-}
-
-function dashMenuHTML(cur) {
-  return `<div class="dashmenu">
-    <div class="dmsearch"><input placeholder="搜索视图" data-filter="dashitems" autofocus><span class="mag">⌕</span></div>
-    <div class="dmlist" id="dashitems">
-      ${DASH_VIEWS.map(v => `<div class="dmitem ${v.id === cur.id ? 'active' : ''}" data-search="${esc(v.label)}" data-action="dash-pick" data-dash="${v.id}">
-        <span class="dmi"></span>${esc(v.label)}${v.id === cur.id ? '<span class="dchk">✓</span>' : ''}
-      </div>`).join('')}
-    </div>
-  </div>`;
-}
-
-function emptyDashboard(v) {
-  return `<div style="padding:40px 12px;text-align:center">
-    <div style="font-size:13px;color:#4a5560;margin-bottom:6px">「${esc(v.label)}」视图尚未配置组件</div>
-    <div class="small">真实系统中该视图由用户自行搭建，可从「新建演示视图」开始。</div>
-    <div style="margin-top:14px"><button class="btn" data-action="toast" data-msg="视图编辑器未包含在本原型中">配置此视图</button></div>
-  </div>`;
-}
-
-/* ---------------- 巡检视图（Inspector） ---------------- */
-
-export { defRows, hxDiagram, scheduleTable, cmlGrid, measurementSetGrid, circuitSpecsInner, corrosionMiniTable, dmMiniTable, iowMiniTable, dashMenuHTML, emptyDashboard };
+export { defRows, triggerCellHTML, hxDiagram, scheduleTable, cmlGrid, measurementSetGrid, circuitSpecsInner };

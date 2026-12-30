@@ -1,30 +1,15 @@
 import DB from '../data/db.js';
-import Charts from '../lib/charts.js';
+import { nowStamp, addYears } from '../lib/time.js';
 import { state, ui as UI } from '../core/store.js';
 import { esc, statusChip, toast, crumbs, pageHead, section, grid, modalHTML } from '../core/ui.js';
 import { render, registerRoutes } from '../core/router.js';
 import { define } from '../core/registry.js';
 
 /* ============================================================
-   IMS PEI 原型 —— 工作流视图（Episode 1 / 2 / 3 复现）
-   - 条件历史 eCH：检验范围 → 检验数据（三段式）→ 图纸标注 → CARE → 叙述 → 审批
-   - 测量集构建器：选回路 → 筛选条件 → 选监测点（PERF）→ 保存/导出
-   - 测量集录入：黄色必填、锁定列、保存并计算
-   - RBI 关联：回路间隔系数继承 + 风险评估加入检验范围
+   工作流视图（eCH 条件历史、测量集构建器与录入、RBI 关联）
    ============================================================ */
 
 /* ---------------- 工具 ---------------- */
-function nowStamp() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function addYears(iso, n) {
-  const d = new Date(iso + 'T00:00:00');
-  d.setFullYear(d.getFullYear() + n);
-  const p = x => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 function echById(id) { return DB.echs.find(e => e.id === id); }
 function msetById(id) { return DB.measurementSets.find(m => m.id === id); }
 function nextCareId() { return 'CARE-' + String(DB.careSeq++).padStart(6, '0'); }
@@ -33,20 +18,8 @@ function nextCareId() { return 'CARE-' + String(DB.careSeq++).padStart(6, '0'); 
    条件历史 eCH —— Episode 1 复现
    结构对齐原系统：左侧子导航 + 三段式检验数据 + CAIR/Narrative + 审批
    ============================================================ */
-function nowStamp2() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function addYears2(iso, n) {
-  const d = new Date(iso + 'T00:00:00');
-  d.setFullYear(d.getFullYear() + n);
-  const p = x => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-function nextCareId2() { return 'CARE-' + String(DB.careSeq++).padStart(6, '0'); }
 
-const ECH_TABS = ['Details', 'Schedules Credited', 'Inspection data and codes', 'Drawings and Documents', 'Created Schedules', 'Comment', 'Attachments'];
+const ECH_TABS = ['Details', 'Schedules Credited', 'Inspection data and codes', 'Drawings and Documents', 'Comment', 'Attachments'];
 
 function viewEch(id) {
   const e = echById(id) || DB.echs[0];
@@ -58,16 +31,16 @@ function viewEch(id) {
     : tab === 'Schedules Credited' ? echSchedulesTab(e)
       : tab === 'Inspection data and codes' ? echInspectTab(e)
         : tab === 'Drawings and Documents' ? echDrawingsTab(e)
-          : tab === 'Created Schedules' ? echCreatedTab(e)
-            : tab === 'Comment' ? echCommentTab(e)
-              : echAttachTab(e);
+          : tab === 'Comment' ? echCommentTab(e)
+            : echAttachTab(e);
   const nav = ECH_TABS.map(t => {
-    const n = t === 'Inspection data and codes' ? echRowCount(e) : (t === 'Schedules Credited' ? (e.scope ? 1 : 0) : (t === 'Created Schedules' ? e.cares.length : ''));
+    const n = t === 'Inspection data and codes' ? echRowCount(e) : (t === 'Schedules Credited' ? (e.scope ? 1 : 0) : '');
     return `<a class="${t === tab ? 'on' : ''}" data-action="ech-tab" data-tab="${esc(t)}">${esc(t)}${n !== '' ? `<span class="s">${n}</span>` : ''}</a>`;
   }).join('');
-  return `${crumbs('条件历史', [...DB.orgPath, e.equipment, e.id])}
-  ${pageHead(`条件历史：${e.id}`, {
+  return `${pageHead(`条件历史：${e.id}`, {
+    back: { label: '条件历史清单', hash: '#/condition' },
     print: true,
+    close: false,
     extra: `<button class="btn ghost-blue" data-action="go" data-hash="#/equipment/${e.equipment}">设备</button>`
   })}
   <div class="ech-head">
@@ -107,6 +80,7 @@ function echDetailsTab(e) {
       ${row('责任人（RESPONSIBLE INSPECTOR）', esc(DB.user))}
       ${row('当前事件（CURRENT EVENT）', `<select id="echEvent"><option ${e.event === '检验' ? 'selected' : ''}>检验</option><option ${e.event === '修复' ? 'selected' : ''}>修复</option><option ${e.event === '事件' ? 'selected' : ''}>事件</option></select>`)}
       ${row('描述（DESCRIPTION）', `<input type="text" class="y" id="echDesc" value="${esc(e.description)}">`, 'yrow')}
+      ${row('测厚来源（THICKNESS SOURCE）', e.thicknessSource ? esc(e.thicknessSource) : '<span class="muted">未记录（历史数据）</span>')}
     </div>`, { meta: '标识字段为只读' })}
   ${section('见证（WITNESSING）', `
     <div class="kvtable">
@@ -143,11 +117,6 @@ function echSchedulesTab(e) {
   return `${section('已挂靠的计划（Schedules Credited）', `
     <div class="msg info"><span class="ic">ⓘ</span><span>把检验计划挂靠到本条件历史，才可以在「Inspection data and codes」里录入检验数据；审批时这些计划会一并批准。</span></div>
     <div class="scards">
-      <div class="scard event">
-        <div class="scard-h">EVENT OR OPPORTUNITY DRIVEN</div>
-        <div class="scard-b small">Create a condition history without crediting a schedule to record any significant event in the lifetime of the equipment.</div>
-        <div class="scard-f"><button class="btn sm" data-action="toast" data-msg="已按「事件驱动」创建（无需挂靠计划）">SELECT</button></div>
-      </div>
       ${cand.map(card).join('')}
     </div>`, { meta: e.scope ? '已挂靠 ' + e.scope : '未挂靠' })}`;
 }
@@ -198,14 +167,12 @@ function echInspectTab(e) {
       <span class="codechip">EXTERNAL INSPECTION ▾</span>
       <span class="small">模板：${esc(e.template)}</span>
     </div>
-    <div class="inspect3wide">
+    <div class="inspect3wide" style="grid-template-columns:1fr 1fr">
       ${col('done', 'ACTIONS PERFORMED')}
       ${col('found', 'CONDITIONS FOUND')}
-      ${col('planned', 'REPAIRS PLANNED')}
     </div>
     <div class="flexline" style="margin-top:10px">
-      <button class="btn sm" data-action="ech-cair">＋ ADD CAIR（从「REPAIRS PLANNED」生成）</button>
-      <span class="small right">观测点（OB）会在 CONDITIONS FOUND 栏生成缩略图，可在图纸上定位。</span>
+      <span class="small">观测点（OB）会在 CONDITIONS FOUND 栏生成缩略图，可在图纸上定位。</span>
     </div>`, { meta: echRowCount(e) + ' 行' })}
   ${section('观测点（Observations）', `
     <div class="oblist">
@@ -213,7 +180,6 @@ function echInspectTab(e) {
         <div class="obh"><span class="ob">${esc(r.ob)}</span><b>${esc(r.code)}: ${esc(r.value)}</b>
           <span class="right"><span class="small">${esc(r.part)}</span></span></div>
         <div class="obb">${hxDrawing('')}</div>
-        <div class="obf"><span class="ic">📎 Add files and drawings</span><span class="ic">📷 Take a photo</span><span class="ic" data-action="toast" data-msg="已打开图纸，可放置位置标注">📍 Mark this location</span></div>
       </div>`).join('') || '<div class="empty">还没有观测点：在三段式里点 📍 生成</div>'}
     </div>`, { key: 'ech-obs', collapsed: false })}`;
 }
@@ -256,7 +222,6 @@ function echEditSection(e, sec) {
 function echDrawingsTab(e) {
   const annos = (e.annotations || []).map((a, i) => `<div class="anno ${UI.annoSel === i ? 'sel' : ''}" style="left:${a.x}%;top:${a.y}%" data-action="anno-pick" data-idx="${i}">${esc(a.label)}</div>`).join('');
   return `${section('ISO 图纸', `
-    <div class="small" style="margin-bottom:6px">ISO Drawings: <a href="javascript:void 0" data-action="toast" data-msg="已打开图纸搜索（原型）">SEARCH FOR DRAWINGS ›</a></div>
     <div class="drawpad" data-action="anno-place">${hxDrawing(annos)}</div>
     <div class="flexline" style="margin-top:6px">
       <button class="btn sm ${UI.annoMode ? 'primary' : ''}" data-action="anno-mode">${UI.annoMode ? '点击图面放置标注…' : '＋ 添加标注'}</button>
@@ -276,17 +241,7 @@ function echDrawingsTab(e) {
       <button class="btn sm" data-action="anno-del">删除</button></div>`, { key: 'ech-anno-edit' }) : ''}`;
 }
 
-/* ---------- Created Schedules / Comment / Attachments ---------- */
-function echCreatedTab(e) {
-  const cares = (e.cares || []).map(id => DB.cares.find(c => c.id === id)).filter(Boolean);
-  return `${section('已创建的计划（Created Schedules）', `
-    <div class="scards">${cares.map(c => `<div class="scard cred">
-      <div class="scard-h">🗓 <b><span class="lnk" data-action="go" data-hash="#/cair/${esc(c.id)}">${esc(c.id)}</span></b> <span class="chip yellow">CAIR</span></div>
-      <div class="scard-b"><div>${esc(c.desc)}</div><div class="small">计划代码 ${esc(c.planCode)}</div>
-        <div class="small">创建 ${esc(c.created)} · ${esc(c.by)}</div></div>
-      <div class="scard-f">${statusChip(c.status)}</div>
-    </div>`).join('') || '<div class="empty">尚未创建纠正措施（CAIR/CARE）</div>'}</div>`, { meta: cares.length + ' 条' })}`;
-}
+/* ---------- Comment / Attachments ---------- */
 function echCommentTab(e) {
   return `${section('评论（Comment）', `
     <div class="field"><textarea id="echComment" style="width:100%;min-height:110px" placeholder="记录补充说明…">${esc(e.comment || '')}</textarea></div>
@@ -299,8 +254,7 @@ function echAttachTab(e) {
       <tbody>
         <tr><td>IMG_20200126_101533.jpg</td><td>照片</td><td>2.4 MB</td><td>${esc(DB.user)}</td><td>2020-01-26 10:15</td></tr>
         <tr><td>IMG_20200126_101610.jpg</td><td>照片</td><td>2.1 MB</td><td>${esc(DB.user)}</td><td>2020-01-26 10:16</td></tr>
-      </tbody></table></div>
-    <div class="flexline" style="margin-top:8px"><button class="btn sm" data-action="toast" data-msg="已打开上传对话框（原型）">上传文件</button></div>`, { meta: '2 个文件' })}`;
+      </tbody></table></div>`, { meta: '2 个文件' })}`;
 }
 
 /* ---------- 审批 ---------- */
@@ -320,13 +274,13 @@ function echApproveDialog(e) {
 function approveEch(e) {
   if (e.status !== '已批准') {
     e.status = '已批准';
-    e.approvedAt = nowStamp2();
+    e.approvedAt = nowStamp();
     e.approvedBy = DB.user;
     DB.cares
       .filter(c => (e.cares || []).indexOf(c.id) >= 0 || c.ech === e.id)
       .forEach(c => { c.status = '已批准'; c.approvedBy = '自动批准'; });
     const sc = DB.schedules.find(s => s.id === e.scope);
-    if (sc) { sc.last = e.conditionDate; sc.next = addYears2(e.conditionDate, 5); sc.status = '最终批准'; }
+    if (sc) { sc.last = e.conditionDate; sc.next = addYears(e.conditionDate, 5); sc.status = '最终批准'; }
   }
   UI.echConfirm = false;
   toast('eCH ' + e.id + ' 已批准 — 关联计划已一并批准');
@@ -347,7 +301,9 @@ function msetPool() {
   UI.msetCircuits.forEach(cid => {
     circuitCmlNames(cid).forEach(name => {
       const cml = DB.cmls.find(c => c.name === name) || {};
-      out.push({ circuit: cid, name, desc: cml.desc || ('管 ' + name), due: '2025-02-14', rate: cml.maxCr != null ? cml.maxCr : 0.12, last: cml.lastDate || '—' });
+      const rawRate = cml.maxCr;
+      const rate = rawRate == null || rawRate === '' || !Number.isFinite(Number(rawRate)) ? null : Number(rawRate);
+      out.push({ circuit: cid, name, desc: cml.desc || ('管 ' + name), due: '2025-02-14', rate, last: cml.lastDate || '—' });
     });
   });
   return out;
@@ -355,7 +311,7 @@ function msetPool() {
 function msetFiltered() {
   const k = DB.msetCriteria;
   return msetPool().filter(p => {
-    if (k.useRate && p.rate < Number(k.minRate)) return false;
+    if (k.useRate && (p.rate == null || p.rate < Number(k.minRate))) return false;
     if (k.useDue && k.dueWithinYears && p.due > addYears('2026-12-10', Number(k.dueWithinYears))) return false;
     return true;
   });
@@ -373,8 +329,7 @@ function viewMsetNew() {
   else if (step === 2) body = msetStep2();
   else if (step === 3) body = msetStep3();
   else body = msetStep4();
-  return `${crumbs('测量集', [...DB.orgPath, '测量集配置'])}
-  ${pageHead('测量集配置器', { close: true, extra: `<button class="btn" data-action="toast" data-msg="已从设备快捷方式创建（原型）">快捷创建（预填全部监测点）</button>` })}
+  return `${pageHead('测量集配置器', { back: { label: '回路清单', hash: '#/circuits' }, close: false })}
   <div class="pad">
     <div class="ech-head">
       <span class="id">新测量集</span><span class="kv">状态</span><span class="chip amber">配置中</span>
@@ -425,12 +380,12 @@ function msetStep2() {
   const line = (name, body, count) => `<div class="critline"><label>${name}</label>${body}<span class="right small">${count} 个监测点在范围内</span></div>`;
   return `${section('筛选条件（Criteria）', `
     ${line('CML 下次检验日期', `<input type="text" id="critFrom" value="2026-12-10" style="width:96px"> 至 <input type="text" id="critYears" value="${addYears('2026-12-10', Number(k.dueWithinYears))}" style="width:96px">`, msetFiltered().length)}
-    ${line('最小腐蚀速率（Governing CR）', `<input type="text" id="critRate" value="${k.minRate}" style="width:70px"> mm/年（≈ 5 mils = 0.127）`, msetFiltered().filter(p => p.rate >= Number(k.minRate)).length)}
+    ${line('最小台账参考速率（Governing CR，历史演示，非四来源实测）', `<input type="text" id="critRate" value="${k.minRate}" style="width:70px"> mm/年（≈ 5 mils = 0.127）`, msetFiltered().filter(p => p.rate != null && p.rate >= Number(k.minRate)).length)}
     ${line('CML 类型', `<select><option>全部</option><option>MINIMUM</option><option>AVERAGE</option></select>`, pool)}
     ${line('上次检验日期', `<input type="text" value="—" style="width:96px"> 至 <input type="text" value="—" style="width:96px">`, pool)}
     <div class="flexline" style="margin-top:10px">
       <label class="small"><input type="checkbox" ${k.useDue ? 'checked' : ''} data-action="mset-toggle" data-key="useDue"> 启用下次检验日期条件</label>
-      <label class="small"><input type="checkbox" ${k.useRate ? 'checked' : ''} data-action="mset-toggle" data-key="useRate"> 启用腐蚀速率条件</label>
+      <label class="small"><input type="checkbox" ${k.useRate ? 'checked' : ''} data-action="mset-toggle" data-key="useRate"> 启用台账参考速率条件（历史演示）</label>
       <label class="small"><input type="checkbox" ${k.useNeverMeasured ? 'checked' : ''} data-action="mset-toggle" data-key="useNeverMeasured"> 仅未测量过的监测点</label>
       <label class="small">每回路最低比例（PERF 目标）<input type="text" id="critPerf" value="${k.perfTarget}" style="width:52px"> %</label>
     </div>
@@ -441,9 +396,7 @@ function msetStep2() {
         <button class="btn" data-action="mset-apply">应用条件</button>
         <button class="btn primary" data-action="mset-step" data-step="3">保存并继续（Save and move to next »）</button>
       </span>
-    </div>`, { meta: 'Criteria' })}
-  ${section('Trendplot & ISO / Assign Insp Method', `
-    <div class="msg info" style="margin:0"><span class="ic">ⓘ</span><span>这两个标签页在原系统中用于选择等轴测图与批量指定检验方法；本原型保留入口，内容从略。</span></div>`, { key: 'mset-tabs2', collapsed: true })}`;
+    </div>`, { meta: 'Criteria' })}`;
 }
 function msetStep3() {
   const pool = msetFiltered();
@@ -473,14 +426,14 @@ function msetStep3() {
       <span class="right small">候选 ${pool.length} · 已选 ${UI.msetPick.length}</span>
     </div>
     <div class="gridwrap"><div class="grid-scroll"><table class="grid">
-      <thead><tr><th style="width:28px"></th><th>Sub Circuit</th><th>CML</th><th>Pre Def MP</th><th>Must Get</th><th>Min NID</th><th class="num">SCR mm/yr</th><th class="num">CalcCR</th><th>Circuit</th></tr></thead>
+      <thead><tr><th style="width:28px"></th><th>Sub Circuit</th><th>CML</th><th>Pre Def MP</th><th>Must Get</th><th>Min NID</th><th class="num">台账参考速率 mm/yr<br><span class="small">（历史演示）</span></th><th class="num">CalcCR（演示不计算）</th><th>Circuit</th></tr></thead>
       <tbody>${pool.map((p, i) => `<tr class="${UI.msetPick.includes(p.name) ? 'selected' : ''}">
         <td><input type="checkbox" ${UI.msetPick.includes(p.name) ? 'checked' : ''} data-action="mset-pick" data-name="${p.name}"></td>
         <td>${String((i % 9) + 1).padStart(2, '0')}</td>
         <td>${p.name}</td><td class="small">${esc(p.desc)}</td>
         <td>${i % 3 === 0 ? '☑' : '☐'}</td>
         <td class="${UI.msetPick.includes(p.name) ? 'y' : ''}">${p.due}</td>
-        <td class="num">${Number(p.rate).toFixed(3)}</td><td class="num">0</td><td>${p.circuit}</td>
+        <td class="num">${p.rate != null ? Number(p.rate).toFixed(3) : '—'}</td><td class="num">—</td><td>${p.circuit}</td>
       </tr>`).join('') || '<tr><td colspan="9" class="empty">条件无命中，请回到上一步放宽条件</td></tr>'}</tbody>
     </table></div></div>
     <div class="flexline" style="margin-top:10px;justify-content:space-between">
@@ -489,13 +442,38 @@ function msetStep3() {
     </div>`, { meta: 'PERF 检查' })}`;
 }
 
+/* 第 4 步「确认与导出」—— 第 3 步的「保存并继续」指向这里，之前缺函数会导致整页 ReferenceError */
+function msetStep4() {
+  const perfRows = UI.msetCircuits.map(cid => {
+    const total = circuitCmlNames(cid).length;
+    const picked = UI.msetPick.filter(n => circuitCmlNames(cid).includes(n)).length;
+    const target = Math.ceil(total * Number(DB.msetCriteria.perfTarget) / 100);
+    const perf = Math.min(1, picked / (target || 1));
+    return `<tr><td>${esc(cid)}</td><td class="num">${picked} / ${total}</td>
+      <td class="num">${picked} / ${target}</td>
+      <td><span class="chip ${perf >= 1 ? 'green' : 'red'}">PERF ${perf.toFixed(2)}</span></td></tr>`;
+  }).join('');
+  return `${section('确认与导出', `
+    <div class="gridwrap"><table class="grid" style="max-width:680px">
+      <thead><tr><th>回路</th><th class="num">已选 / 总数</th><th class="num">已选 / 目标</th><th>PERF</th></tr></thead>
+      <tbody>${perfRows || '<tr><td colspan="4" class="empty">未选择回路</td></tr>'}</tbody>
+    </table></div>
+    <div class="flexline" style="margin-top:10px;justify-content:space-between">
+      <button class="btn" data-action="mset-step" data-step="3">‹ 上一步</button>
+      <button class="btn primary" data-action="mset-save">保存测量集</button>
+    </div>`,
+  { meta: `已选 ${UI.msetCircuits.length} 个回路 · ${UI.msetPick.length} 个监测点` })}`;
+}
+
 /* 测量集录入界面 */
 function viewMset(id) {
   const m = msetById(id);
-  if (!m) return `${crumbs('测量集', DB.orgPath)}<div class="pad"><div class="empty">未找到测量集 ${esc(id)}</div></div>`;
+  if (!m) return `${pageHead('未找到测量集', { back: { label: '回路清单', hash: '#/circuits' }, close: false })}<div class="pad"><div class="empty">未找到测量集 ${esc(id)}</div></div>`;
   const rows = (m.cmls || DB.cmls.slice(0, 12).map(c => c.name)).map((name, i) => {
     const c = DB.cmls.find(x => x.name === name) || {};
-    const val = c.lastValue != null ? c.lastValue.toFixed(3) : '';
+    const val = c.lastValue == null || c.lastValue === '' || !Number.isFinite(Number(c.lastValue))
+      ? ''
+      : Number(c.lastValue).toFixed(3);
     return `<tr>
       <td>${name}</td><td class="small">${esc(c.desc || '')}</td>
       <td class="y" contenteditable="true">${esc(m.entry && m.entry[name] ? m.entry[name].date : '2020-01-22')}</td>
@@ -505,8 +483,7 @@ function viewMset(id) {
       <td>${c.lock ? '<span class="chip green">已锁定</span>' : '<span class="chip grey">—</span>'}</td>
     </tr>`;
   }).join('');
-  return `${crumbs('测量集', [...DB.orgPath, id])}
-  ${pageHead(`测量集：${m.id}`, { print: true, extra: `<button class="btn ghost-blue" data-action="go" data-hash="#/circuit/C-000199-A">查看回路</button>` })}
+  return `${pageHead(`测量集：${m.id}`, { back: { label: '回路清单', hash: '#/circuits' }, print: true, close: false, extra: `<button class="btn ghost-blue" data-action="go" data-hash="#/circuit/C-000199-A">查看回路</button>` })}
   <div class="pad">
     <div class="ech-head">
       <span class="id">${esc(m.id)}</span>${statusChip(m.status)}
@@ -515,28 +492,24 @@ function viewMset(id) {
       <span class="kv">创建</span><span>${esc(m.created)}</span>
       <span class="right">
         <button class="btn sm" data-action="mset-lock">${m.locked ? '解锁列' : '锁定列'}</button>
-        <button class="btn sm primary" data-action="mset-calc" data-id="${m.id}">保存并计算</button>
+        <button class="btn sm primary" data-action="mset-calc" data-id="${m.id}">保存演示记录</button>
       </span>
     </div>
-    <div class="msg info" style="margin-top:10px"><span class="ic">ⓘ</span><span>黄色单元格为必填；第一行填完后，其余行只需填壁厚，日期/温度/方法/技术员自动复制。</span></div>
+    <div class="msg info" style="margin-top:10px"><span class="ic">ⓘ</span><span>测量集演示记录仅保存在当前会话：不回写测厚台账/不计算来源化速率，不更新剩余寿命或下次检验日期。壁厚预填值为台账参考/演示初始值，可手工修改；黄色单元格为必填。</span></div>
     <div class="gridwrap" style="margin-top:10px"><div class="grid-scroll"><table class="grid" id="msetGrid" style="min-width:820px">
-      <thead><tr><th>监测点</th><th>描述</th><th>测量日期</th><th>壁厚 (mm)</th><th>温度 (°C)</th><th>方法</th><th>技术员</th><th>锁定</th></tr></thead>
+      <thead><tr><th>监测点</th><th>描述</th><th>测量日期</th><th>壁厚 (mm)<br><span class="small">（台账参考/演示初始值）</span></th><th>温度 (°C)</th><th>方法</th><th>技术员</th><th>锁定</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
-    <div class="flexline" style="margin-top:10px">
-      <button class="btn" data-action="toast" data-msg="已生成导入模板（原型）">下载导入模板</button>
-      <button class="btn" data-action="toast" data-msg="已切换到离线队列（原型）">离线保存</button>
-    </div>
   </div>
   ${UI.msetCalcConfirm ? `<div class="modal-mask"><div class="modal" style="max-width:460px">
-    <div class="modal-head"><h3>Calculate Measurement Set</h3><span class="x" data-action="mset-calc-cancel">✕</span></div>
+    <div class="modal-head"><h3>保存测量集演示记录</h3><span class="x" data-action="mset-calc-cancel">✕</span></div>
     <div class="modal-body" style="font-size:12px">
       <label class="chkline"><input type="checkbox" checked> Circuit: A — All data verified</label>
       <label class="chkline"><input type="checkbox" checked> Circuit: B — All data verified</label>
-      <div class="small" style="margin-top:8px">计算将更新腐蚀速率、剩余寿命与下次检验日期。</div>
+      <div class="small" style="margin-top:8px">仅保存测量集演示记录；不回写测厚台账，不计算来源化速率、剩余寿命或下次检验日期。</div>
     </div>
-    <div class="modal-foot"><button class="btn" data-action="mset-calc-cancel">Cancel</button>
-      <button class="btn primary" data-action="mset-calc-ok" data-id="${m.id}">Calculate</button></div>
+    <div class="modal-foot"><button class="btn" data-action="mset-calc-cancel">取消</button>
+      <button class="btn primary" data-action="mset-calc-ok" data-id="${m.id}">保存演示记录</button></div>
   </div></div>` : ''}`;
 }
 
@@ -612,7 +585,7 @@ document.addEventListener('click', e => {
     t.rows = t.rows || { done: [], found: [], planned: [] };
     t.rows[sec] = t.rows[sec] || [];
     t.rows[sec].push({ code: CODE_LIB[sec][0], value: UOM_LIB[sec][0], part: 'PIPE' });
-    toast('已添加一行，可直接在下拉框里选择代码（原型）');
+    toast('已添加一行');
     render();
     return;
   }
@@ -636,25 +609,6 @@ document.addEventListener('click', e => {
     const order = ['done', 'found', 'planned'];
     const i = order.indexOf(el.dataset.sec);
     UI.echSec = i >= 0 && i < order.length - 1 ? order[i + 1] : null;
-    render();
-    return;
-  }
-  if (a === 'ech-cair') {
-    const t = curEch();
-    const planned = (t.rows.planned || []);
-    if (!planned.length && !(t.sections && t.sections.action)) { toast('请先在「REPAIRS PLANNED」里添加行', 'warn'); return; }
-    const desc = planned.length ? planned.map(r => r.code + ' (' + r.part + ')').join('; ') : t.sections.action.action;
-    const sc = DB.schedules.find(s => s.id === t.scope);
-    const care = {
-      id: nextCareId(), equipment: t.equipment, ech: t.id,
-      planCode: (sc && (sc.planCode || sc.id)) || 'BOPE790175',
-      desc, status: '草稿', created: nowStamp(), by: DB.user, approvedBy: null
-    };
-    DB.cares.unshift(care);
-    t.cares = t.cares || [];
-    t.cares.push(care.id);
-    toast('已创建计划 ' + care.id + '（CAIR）— 计划代码 ' + care.planCode + '，随 eCH 自动批准');
-    UI.echTab = 'Created Schedules';
     render();
     return;
   }
@@ -753,7 +707,6 @@ document.addEventListener('click', e => {
   }
   if (a === 'mset-select-all') { UI.msetPick = msetFiltered().map(p => p.name); toast('已全选候选监测点'); render(); return; }
   if (a === 'mset-select-none') { UI.msetPick = []; render(); return; }
-  if (a === 'mset-export') { toast(el.dataset.kind === 'print' ? '已生成打印版（仅必填字段，原型模拟）' : '已生成 Excel（全部字段，原型模拟）'); return; }
   if (a === 'mset-save') {
     if (!UI.msetPick.length) { toast('请至少选择一个监测点', 'warn'); return; }
     const id = 'SET' + String(Date.now()).slice(-6) + String(Math.floor(Math.random() * 90) + 10);
@@ -826,78 +779,6 @@ function flowModalSave(name) {
   return false;
 }
 
-/* ============================================================
-   仪表板：设备总览（Dashboards 视频第三段）
-   ============================================================ */
-function equipOverviewBody() {
-  const groups = [
-    { name: 'RELIEF VALVE', count: 11548, color: '#9dc3e6' },
-    { name: 'RELIEF VENT', count: 2147, color: '#7cb342' },
-    { name: 'FLARE', count: 1791, color: '#e8d64a' },
-    { name: 'PIPING', count: 986, color: '#b7d3ea' },
-    { name: 'VESSEL', count: 431, color: '#cfe2f0' },
-    { name: 'EXCHANGER', count: 288, color: '#dbe9f4' }
-  ];
-  const total = groups.reduce((s, g) => s + g.count, 0);
-  const trend = [140, 152, 168, 161, 176, 188, 197, 204, 212, 221, 233, 248];
-  return `
-  <div class="modhead">
-    <h2>设备总览</h2>
-    <div class="scope">
-      <span class="s"><b>组织：</b>培训</span><span class="s"><b>装置：</b>常减压</span>
-      <span class="s"><b>状态：</b>在役</span>
-    </div>
-    <div class="modtools">
-      <span class="lnk" data-action="modal" data-modal="saveState">💾 保存看板状态</span>
-      <span class="lnk" data-action="toast" data-msg="看板菜单：编辑与排列 / 重命名 / 新建看板 / 删除（原型）">⋯</span>
-    </div>
-  </div>
-  <div style="padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;color:#3c4753">
-    检查设备清单（Equipment overview） <span class="small">· Original state ▾</span>
-    <span class="right small">＋ 分组 · ＋ 区块 · 关闭</span>
-  </div>
-  <div class="dashgrid">
-    <div class="colstack">
-      <div class="chartcard">
-        <h4>设备数量（Equipment count）</h4><div class="sub">按设备类别 · 矩形树图</div>
-        <div class="treemap">
-          ${groups.map((g, i) => `<div class="tmcell" style="grid-column:span ${[6, 2, 2, 2, 6, 6][i] || 2};background:${g.color}"
-            title="${g.name}: ${g.count}">
-            <b>${esc(g.name)}</b><span>${g.count.toLocaleString('en-US')}</span></div>`).join('')}
-        </div>
-        <div class="legend"><span>共 ${total.toLocaleString('en-US')} 台/条</span><span>悬停查看分类数量</span></div>
-      </div>
-      <div class="chartcard">
-        <h4>趋势（Trend）</h4><div class="sub">近 12 个月 · RELIEF VENT</div>
-        ${Charts.area(trend, { width: 620, height: 180, min: 0, max: 260, color: '#7cb342', fill: 'rgba(124,179,66,.18)' })}
-        <div class="legend"><span><i style="background:#7cb342"></i>RELIEF VENT</span><span><i style="background:#9dc3e6"></i>RELIEF VALVE</span><span><i style="background:#e8d64a"></i>FLARE</span></div>
-      </div>
-    </div>
-    <div class="colstack">
-      <div class="chartcard" style="padding:0">
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)">
-          <span style="font-size:12px">设备来源区块</span>
-          <span class="chip yellow">在役</span>
-          <span class="right small">⌕ 漏斗 ⋯</span>
-        </div>
-        <table class="grid">
-          <thead><tr><th>设备类别</th><th class="num">数量</th><th>占比</th></tr></thead>
-          <tbody>${groups.map(g => `<tr><td>${esc(g.name)}</td><td class="num">${g.count.toLocaleString('en-US')}</td>
-            <td>${(g.count / total * 100).toFixed(1)}%</td></tr>`).join('')}
-            <tr class="selected"><td><b>合计</b></td><td class="num"><b>${total.toLocaleString('en-US')}</b></td><td>100%</td></tr></tbody>
-        </table>
-        <div class="gridfoot"><span>每页 10 条</span><span class="pager"><b>1</b></span></div>
-      </div>
-      <div class="chartcard">
-        <h4>按状态统计</h4>
-        ${Charts.stackedBar(['在役', '闲置', '临时停用', '在建', '退役'], [
-          { name: '设备', color: '#2b7cd3', values: [13555, 904, 47, 14, 0] }
-        ], { width: 400, height: 150 })}
-        <div class="legend"><span><i style="background:#2b7cd3"></i>设备</span></div>
-      </div>
-    </div>
-  </div>`;
-}
 /* 图纸示意（eCH 图纸标注 / 观测点缩略图共用） */
 function hxDrawing(annos) {
   return `<svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMid meet">
@@ -928,147 +809,27 @@ document.addEventListener('click', e => {
   if (el.dataset.action === 'iow-tab') { UI.iowTab = el.dataset.tab; render(); }
   if (el.dataset.action === 'dm-view') { UI.dmLoopView = el.dataset.view; render(); }
 });
-/* ============================================================
-   CAIR 详情（Episode 1 04:08–04:48）
-   ============================================================ */
-const CAIR_TABS = ['Details', 'Inspection Event', 'Scope and plan codes', 'Narrative', 'Narrative / Scope', 'Recurrence history', 'Tasks', 'Attachments'];
-
-function cairById(id) { return DB.cares.find(c => c.id === id) || DB.cares[0]; }
-
-function viewCair(id) {
-  const c = cairById(id);
-  const tab = UI.cairTab || 'Scope and plan codes';
-  const nav = CAIR_TABS.map(t => `<a class="${t === tab ? 'on' : ''}" data-action="cair-tab" data-tab="${esc(t)}">${esc(t)}</a>`).join('');
-  let body = '';
-  if (tab === 'Scope and plan codes') body = cairScope(c);
-  else if (tab === 'Narrative') body = cairNarrative(c);
-  else if (tab === 'Details') body = cairDetails(c);
-  else body = `<div class="pad"><div class="empty">「<b>${esc(tab)}</b>」在原系统中为独立页签，本原型保留入口。</div></div>`;
-  return `${crumbs('计划', [...DB.orgPath, c.equipment, c.id])}
-  ${pageHead(`计划：${c.id}`, { print: true, extra: `<button class="btn ghost-blue" data-action="go" data-hash="#/ech/${c.ech || 'ECH-0001271'}">来源 eCH</button>` })}
-  <div class="ech-head">
-    <span class="id">${esc(c.id)}</span>
-    <span class="chip yellow">CAIR</span>
-    <span class="chip green">CREATED SCHEDULE</span>
-    <span class="kv">设备</span><span class="lnk" data-action="go" data-hash="#/equipment/${c.equipment}">${esc(c.equipment)}</span>
-    <span class="kv">计划代码</span><span>${esc(c.planCode)}</span>
-    <span class="right">${statusChip(c.status)}</span>
-  </div>
-  <div class="echlayout">
-    <aside class="echside">${nav}</aside>
-    <div style="min-width:0">${body}</div>
-  </div>`;
-}
-
-function cairDetails(c) {
-  return `${section('详情', `
-    <div class="kvtable">
-      <div class="kvrow"><span class="k">名称（NAME）</span><span class="v"><b>${esc(c.id)}</b></span></div>
-      <div class="kvrow"><span class="k">设备（EQUIPMENT ID）</span><span class="v"><span class="lnk" data-action="go" data-hash="#/equipment/${c.equipment}">${esc(c.equipment)}</span></span></div>
-      <div class="kvrow"><span class="k">计划代码（PLAN CODE）</span><span class="v">${esc(c.planCode)}</span></div>
-      <div class="kvrow"><span class="k">说明（DESCRIPTION）</span><span class="v">${esc(c.desc)}</span></div>
-      <div class="kvrow"><span class="k">创建</span><span class="v">${esc(c.created)} · ${esc(c.by)}</span></div>
-      <div class="kvrow"><span class="k">批准</span><span class="v">${esc(c.approvedBy || '—')}</span></div>
-    </div>`, { meta: c.status })}`;
-}
-
-function cairScope(c) {
-  const e = DB.echs.find(x => x.id === c.ech) || DB.echs[0];
-  const planned = (e.rows && e.rows.planned) || [];
-  const found = (e.rows && e.rows.found) || [];
-  return `${section('范围与计划代码（Scope and plan codes）', `
-    <div class="gridwrap"><table class="inspect big" style="table-layout:auto">
-      <thead><tr><th>PLAN</th><th class="num">PARTS</th><th>CONDITIONS FOUND</th><th class="num">PARTS</th></tr></thead>
-      <tbody>
-        ${planned.map((p, i) => {
-          const f = found[i] || found[0] || {};
-          return `<tr>
-            <td><b>${esc(p.code)}</b><div class="small">${esc(c.planCode)}</div></td>
-            <td class="num">${esc(p.value)}</td>
-            <td>${esc(f.code || '—')} ${f.value ? `<span class="small">${esc(f.value)}</span>` : ''}
-              ${f.ob ? `<span class="ob">${esc(f.ob)}</span>` : ''}</td>
-            <td class="num">${esc(f.part || '—')}</td>
-          </tr>`;
-        }).join('') || '<tr><td colspan="4" class="empty">尚未从检验数据生成计划</td></tr>'}
-      </tbody>
-    </table></div>
-    <button class="bar3" data-action="cair-plan" style="margin-top:8px">What is planned? <span>▸</span></button>
-    <button class="bar3" data-action="toast" data-msg="已打开「发现什么」录入（原型）">What was found? <span>▸</span></button>`, { meta: planned.length + ' 条计划行' })}`;
-}
-
-function cairTemplateText(c) {
-  const e = DB.echs.find(x => x.id === c.ech) || DB.echs[0];
-  return [
-    'DATE: ' + e.conditionDate,
-    'UNIT: 常减压装置',
-    'EQUIPMENT ID: ' + e.equipment,
-    'EQUIPMENT NAME: 煤油冷却器',
-    'INSPECTOR: ' + DB.user + ' (API-570)',
-    'INSPECTION COMPANY: SGS',
-    '',
-    'SUMMARY: 按计划完成外部目视检验；涂层局部劣化 5–20%，未见明显减薄。',
-    'LOCATION: 管束东侧封头附近。',
-    'LEAKAGE: 无。',
-    'INSULATION: 保温层完好，局部密封破损。',
-    'COATING: 局部起皮并伴随锈蚀，面积约 1.5 m²。',
-    'VALVES/FLANGES/FLANGE BOLTING: 无异常。',
-    'SUPPORTS: 无异常。',
-    'VIBRATION: 无。',
-    'MISALIGNMENT: 无。'
-  ].join('\n');
-}
-
-function cairNarrative(c) {
-  const text = c.narrativeText || cairTemplateText(c);
-  return `${section('叙述（Narrative）', `
-    <div class="flexline" style="margin-bottom:6px">
-      <span class="small">结构化模板：DATE / UNIT / PIPING ID / INSPECTOR / SUMMARY / LOCATION / LEAKAGE / INSULATION / COATING / VALVES…</span>
-      <span class="right"><button class="btn sm" data-action="cair-default">插入默认模板</button></span>
-    </div>
-    <textarea id="cairNarrative" style="width:100%;min-height:300px;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.7;border:1px solid #cfd8e0;padding:10px">${esc(text)}</textarea>
-    <div class="flexline" style="margin-top:8px"><button class="btn primary sm" data-action="cair-save-narrative">保存叙述</button></div>`,
-  { meta: '结构化模板' })}`;
-}
-/* CAIR 交互 */
-document.addEventListener('click', e => {
-  const el = e.target.closest('[data-action]');
-  if (!el) return;
-  const a = el.dataset.action;
-  if (a === 'cair-tab') { UI.cairTab = el.dataset.tab; render(); }
-  if (a === 'cair-default') {
-    const ta = document.getElementById('cairNarrative');
-    if (ta) { ta.value = cairTemplateText(cairById(UI.cairId || DB.cares[0].id)); toast('已插入默认叙述模板'); }
-  }
-  if (a === 'cair-save-narrative') {
-    const c = cairById(UI.cairId || DB.cares[0].id);
-    c.narrativeText = readVal('cairNarrative', '');
-    toast('叙述已保存');
-    render();
-  }
-  if (a === 'cair-plan') { toast('已打开计划行编辑器（原型）：可在检验数据里维护 REPAIRS PLANNED'); }
-});
 /* 计算测量集（由弹窗确认后调用） */
-function msetCompute(id) {    const m = msetById(id || UI.msetId);
-    if (!m) return;
-    m.entry = m.entry || {};
-    const table = document.getElementById('msetGrid');
-    if (table) {
-      table.querySelectorAll('tbody tr').forEach(tr => {
-        const name = tr.children[0].textContent.trim();
-        const val = parseFloat((tr.children[3].textContent || '').trim());
-        if (!isNaN(val)) {
-          m.entry[name] = { date: (tr.children[2].textContent || '').trim(), value: val };
-          const cml = DB.cmls.find(c => c.name === name);
-          if (cml) { cml.lastValue = val; cml.status = '已测量'; }
-        }
-      });
-    }
-    m.status = 'Imported';
-    m.updatedBy = DB.user;
-    toast('测量集已保存并计算 — 腐蚀速率与剩余寿命已更新');
-    render();
-    return;
+function msetCompute(id) {
+  const m = msetById(id || UI.msetId);
+  if (!m) return;
+  m.entry = m.entry || {};
+  const table = document.getElementById('msetGrid');
+  if (table) {
+    table.querySelectorAll('tbody tr').forEach(tr => {
+      const name = tr.children[0].textContent.trim();
+      const val = parseFloat((tr.children[3].textContent || '').trim());
+      if (!isNaN(val)) {
+        m.entry[name] = { date: (tr.children[2].textContent || '').trim(), value: val };
+      }
+    });
   }
+  m.status = 'Imported';
+  m.updatedBy = DB.user;
+  toast('测量集演示记录已保存（不回写测厚台账/不计算来源化速率）');
+  render();
+  return;
+}
 
 /* 回路详情：页签作为锚点，点击平滑滚动到对应区块 */
 document.addEventListener('click', e => {
@@ -1085,12 +846,12 @@ document.addEventListener('click', e => {
   }
 });
 
-define('equipOverviewBody', equipOverviewBody);
 define('rbiLinkCard', rbiLinkCard);
 define('flowModalSave', flowModalSave);
 
 registerRoutes({
   ech: p => viewEch(p[1] || 'ECH-0001285'),
-  cair: p => { UI.cairId = p[1]; return viewCair(p[1] || DB.cares[0].id); },
   mset: p => (p[1] === 'new' ? viewMsetNew() : viewMset(p[1] || DB.measurementSets[0].id))
 });
+
+export { msetCompute, msetPool, msetFiltered, viewMset, viewMsetNew };

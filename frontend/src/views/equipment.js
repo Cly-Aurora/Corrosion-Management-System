@@ -1,189 +1,287 @@
-/* equipment —— 从 app.js 拆出的视图域 */
+/* equipment —— 设备资产台账（动态资产树 + 真实核认/机理状态）与设备详情路由 */
 import DB from '../data/db.js';
-import { state } from '../core/store.js';
-import { esc, statusChip, crumbs, pageHead, tabsHTML, section, grid } from '../core/ui.js';
-import { defRows, scheduleTable } from './shared.js';
-import { registerRoutes } from '../core/router.js';
+import { ui } from '../core/store.js';
+import { render, registerRoutes } from '../core/router.js';
+import { esc, statusChip, pageHead } from '../core/ui.js';
+import { tasksForAsset } from '../core/tasks.js';
+import { assetPartCount } from '../core/parts.js';
+import { renderEquipmentDetail } from './equipment-detail.js';
+import { formatTemperatureDisplay } from '../core/temperature-display.js';
+import { getScopedLoops, assetsForLoopScope } from '../core/corrosion-alerts.js';
+import { activeConditionUnitsForAsset } from '../core/contact-surfaces.js';
+import {
+  isConditionConfirmed,
+  validRecognitionOf,
+  candidateItemsFromRecognition
+} from '../core/condition-review.js';
 
-function viewEquipmentList() {
-  const rows = DB.equipment.map(e => `<tr data-search="${esc(e.id + ' ' + e.short + ' ' + e.group + ' ' + e.status)}">
-      <td><span class="chk"></span></td>
-      <td><span class="lnk" data-action="go" data-hash="#/equipment/${e.id}">${e.id}</span></td>
-      <td>${esc(e.short)}</td>
-      <td>${e.group}</td>
-      <td>${e.sapType}</td>
-      <td>${statusChip(e.status)}</td>
-      <td>${esc(e.critical)}</td>
-      <td>${esc(e.start)}</td>
-      <td>${esc(e.lastModified)}<span class="pen" style="float:right">✎</span></td>
-    </tr>`).join('');
-  return `
-  ${crumbs('设备清单', [...DB.orgPath])}
-  ${pageHead('设备清单', { close: false, extra: `<button class="btn primary" data-action="toast" data-msg="原型未包含新建设备">＋ 新建设备</button>` })}
-  <div class="pad">
-    <div class="gridtools">
-      ${['新增', '删除', '复制', '筛选', '上传', '下载'].map(n => `<span class="ti" data-action="toast" data-msg="原型未启用「${n}」">${['＋', '－', '⧉', '▤', '⇪', '⇩'][['新增', '删除', '复制', '筛选', '上传', '下载'].indexOf(n)]}</span>`).join('')}
-      <span class="tsep"></span>
-      <span class="gsearch"><input placeholder="输入关键字" data-filter="eq"><span class="mag">⌕</span></span>
-    </div>
-    <div class="gridwrap">
-      <table class="grid" id="eq">
-        <thead><tr>
-          <th style="width:30px"></th><th>设备编号</th><th>简短描述</th><th>设备类别</th>
-          <th>SAP 类型</th><th>状态</th><th>关键度</th><th>投用日期</th><th>最后修改</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="gridfoot"><span>每页条数</span><span class="pager"><b>25</b> ▾</span></div>
-    </div>
-  </div>`;
+function assetTasks(e) {
+  return tasksForAsset(e.id).filter(t => t.status !== '已驳回');
 }
 
-/* ---------------- 设备详情 ---------------- */
+function assetTaskBadge(e) {
+  const ts = assetTasks(e);
+  if (!ts.length) return e.status || '在役';
+  const sts = new Set(ts.map(t => t.status));
+  if (sts.has('超期')) return '待执行（超期）';
+  if (sts.has('待确认')) return '待确认';
+  if (sts.has('在期')) return '待执行（在期）';
+  return '已闭环';
+}
 
-function equipmentTabs(active, id) {
-  const items = ['详情', '检验计划', '条件历史', '层级', '风险评估', '设备策略', '技术规格', '附件', '描述', '建议'];
-  return tabsHTML(items, active, 'eq:' + id);
+function assetConditionSummary(e) {
+  const units = activeConditionUnitsForAsset(e);
+  let confirmed = 0;
+  let eff = 0;
+  let pend = 0;
+  units.forEach(unit => {
+    if (!isConditionConfirmed(unit)) return;
+    confirmed += 1;
+    const valid = validRecognitionOf(unit);
+    if (!valid || !Array.isArray(valid.mechanisms)) return;
+    eff += valid.mechanisms.filter(m =>
+      m && m.source === '人工' && (m.status === '确定' || m.status === '疑似')
+    ).length;
+    pend += candidateItemsFromRecognition(valid).filter(m =>
+      m && m.source === '推荐' && (m.status === '疑似' || m.status === '潜在')
+    ).length;
+  });
+  return { confirmed, total: units.length, eff, pend };
+}
+
+function filteredEquipment(allLoops) {
+  const q = (ui.eqQuery || '').trim().toLowerCase();
+  const kind = ui.eqKind || '全部';
+  const condFilter = ui.eqCondFilter || '全部';
+  const risk = ui.eqRisk || '全部';
+  const node = ui.eqNode || 'ALL';
+  const baseAll = Array.isArray(DB.equipment) ? DB.equipment : [];
+
+  let allowedByLoop = null;
+  if (ui.eqTreeTab === 'loop' && node !== 'ALL') {
+    const picked = allLoops.filter(lp => lp && lp.id === node);
+    const loopAssets = picked.length ? assetsForLoopScope(baseAll, picked, false) : [];
+    allowedByLoop = new Set(loopAssets.map(a => String(a.id || '').trim()));
+  }
+
+  const list = baseAll.filter(e => {
+    if (kind === '设备' && e.isPipe) return false;
+    if (kind === '管道' && !e.isPipe) return false;
+    if (ui.eqTreeTab === 'asset' && node !== 'ALL' && e.section !== node) return false;
+    if (allowedByLoop && !allowedByLoop.has(String(e.id || '').trim())) return false;
+    if (condFilter !== '全部') {
+      const cs = assetConditionSummary(e);
+      if (condFilter === '已确认' && !(cs.total > 0 && cs.confirmed === cs.total)) return false;
+      if (condFilter === '待核认' && cs.total > 0 && cs.confirmed === cs.total) return false;
+    }
+    if (risk === 'Ⅳ' && e.riskEval !== 'Ⅳ') return false;
+    if (risk === 'Ⅲ' && e.riskEval !== 'Ⅲ') return false;
+    if (risk === '限压运行' && e.status !== '限压运行') return false;
+    if (q) {
+      const hay = `${e.id} ${e.short} ${e.material} ${e.medium || ''} ${e.section || ''} ${e.group}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (ui.eqSort === 'tag') {
+    return list.slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+  }
+  const rank = s => (s.includes('超期') ? 0 : s.includes('待确认') ? 1 : s.includes('在期') ? 2 : 3);
+  return list.slice().sort((a, b) => {
+    const rCmp = rank(assetTaskBadge(a)) - rank(assetTaskBadge(b));
+    if (rCmp) return rCmp;
+    const ca = assetConditionSummary(a);
+    const cb = assetConditionSummary(b);
+    if (cb.eff !== ca.eff) return cb.eff - ca.eff;
+    if (cb.pend !== ca.pend) return cb.pend - ca.pend;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
+
+function viewEquipmentList() {
+  const all = Array.isArray(DB.equipment) ? DB.equipment : [];
+  const { allLoops } = getScopedLoops(DB.loopDataMap, DB.loopLedger, 'ALL');
+  const rowsData = filteredEquipment(allLoops);
+  const tq = (ui.eqTreeQuery || '').trim().toLowerCase();
+
+  const secMap = new Map();
+  all.forEach(e => {
+    const k = e.section || '未分类';
+    secMap.set(k, (secMap.get(k) || 0) + 1);
+  });
+  const secNodes = Array.from(secMap.entries()).filter(([k]) => !tq || k.toLowerCase().includes(tq));
+  const loopNodes = allLoops.filter(lp => {
+    if (!tq) return true;
+    return `${lp.id} ${lp.name || ''}`.toLowerCase().includes(tq);
+  });
+
+  const treeHTML = ui.eqTreeTab === 'loop'
+    ? `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL">
+         <span>🔗</span><span>全部回路资产</span><span class="cnt">${all.length}</span>
+       </div>
+       ${loopNodes.map(lp => {
+         const cnt = assetsForLoopScope(all, [lp], false).length;
+         const label = lp.name ? `${lp.id} ${lp.name}` : lp.id;
+         return `<div class="atree-node child ${ui.eqNode === lp.id ? 'on' : ''}" data-action="eq-node" data-node="${esc(lp.id)}">
+           <span>▸</span><span>${esc(label)}</span><span class="cnt">${cnt}</span>
+         </div>`;
+       }).join('')}`
+    : `<div class="atree-node ${ui.eqNode === 'ALL' ? 'on' : ''}" data-action="eq-node" data-node="ALL">
+         <span>🏭</span><span>全部纳管资产（${esc(DB.plant)}）</span><span class="cnt">${all.length}</span>
+       </div>
+       ${secNodes.map(([sec, cnt]) => `
+         <div class="atree-node child ${ui.eqNode === sec ? 'on' : ''}" data-action="eq-node" data-node="${esc(sec)}">
+           <span>▸</span><span>${esc(sec)}</span><span class="cnt">${cnt}</span>
+         </div>`).join('')}`;
+
+  const eqCount = all.filter(e => !e.isPipe).length;
+  const pipeCount = all.length - eqCount;
+
+  const rows = rowsData.map(e => {
+    const cs = assetConditionSummary(e);
+    const pct = cs.total ? Math.round((cs.confirmed / cs.total) * 100) : 0;
+    const partCount = assetPartCount(e);
+    const tempText = formatTemperatureDisplay(e.workT) ? `${esc(formatTemperatureDisplay(e.workT))} ℃` : '—';
+    const pressText = e.workP ? `${esc(e.workP)} MPa` : '—';
+    const badge = assetTaskBadge(e);
+    const loopIds = Array.isArray(e.loopIds)
+      ? e.loopIds.map(id => String(id || '').trim()).filter(Boolean).sort()
+      : (e.loopId ? [String(e.loopId)] : []);
+    const loopHtml = loopIds.length
+      ? loopIds.map(id => `<a class="lnk" data-loop-id="${esc(id)}" href="#/loop/${encodeURIComponent(id)}">${esc(id)}</a>`).join(' / ')
+      : '<span class="muted">未挂载</span>';
+    const mechHtml = (cs.eff || cs.pend)
+      ? `${cs.eff ? `<span class="chip blue">生效 ${cs.eff}</span> ` : ''}${cs.pend ? `<span class="chip amber">待裁 ${cs.pend}</span>` : ''}`
+      : cs.total > 0 && cs.confirmed === cs.total
+        ? '<span class="muted">无待裁</span>'
+        : '<span class="muted">待核认工况</span>';
+    const progFillStyle = pct === 100 ? `width:${pct}%;background:var(--green)` : `width:${pct}%`;
+
+    return `<tr>
+      <td><span class="lnk" data-action="go" data-hash="#/equipment/${esc(e.id)}"><b>${esc(e.id)}</b></span></td>
+      <td><div class="cell-main">${esc(e.short)}</div><div class="cell-sub">${esc(e.group)}${partCount ? ` · 部件 ${partCount} 个` : ''}</div></td>
+      <td class="small">${esc(e.material)}</td>
+      <td><div class="cell-main">${tempText}</div><div class="cell-sub">${pressText}</div></td>
+      <td><div class="cell-main">${esc(e.section || '—')}</div><div class="cell-sub">${loopHtml}</div></td>
+      <td>
+        <div class="dash-prog-wrap">
+          <div class="dash-prog-track"><div class="dash-prog-fill" style="${progFillStyle}"></div></div>
+          <span class="dash-prog-txt">${cs.confirmed}/${cs.total}</span>
+        </div>
+      </td>
+      <td>${mechHtml}</td>
+      <td><div>${statusChip(badge)}</div><div class="cell-sub">${esc(e.lastModified)}</div></td>
+    </tr>`;
+  }).join('');
+
+  return `
+  ${pageHead('设备资产台账', { close: false, badge: `<span class="chip grey">共 ${all.length} 项</span>` })}
+  <div class="pad">
+    <div class="asset-split">
+      <aside class="asset-tree">
+        <div class="asset-tree-head">
+          <span>资产树</span>
+          <input placeholder="筛选主项或回路…" value="${esc(ui.eqTreeQuery || '')}" data-action="eq-tree-search">
+        </div>
+        <div class="asset-tree-tabs">
+          <a class="${ui.eqTreeTab !== 'loop' ? 'on' : ''}" data-action="eq-tree-tab" data-tab="asset">设备 / 主项</a>
+          <a class="${ui.eqTreeTab === 'loop' ? 'on' : ''}" data-action="eq-tree-tab" data-tab="loop">腐蚀回路 (${allLoops.length})</a>
+        </div>
+        <div class="asset-tree-body">${treeHTML}</div>
+      </aside>
+      <div style="min-width:0">
+        <div class="asset-toolbar">
+          <div class="pilltabs">
+            <a class="${ui.eqKind === '全部' ? 'on' : ''}" data-action="eq-kind" data-kind="全部">全部 (${all.length})</a>
+            <a class="${ui.eqKind === '设备' ? 'on' : ''}" data-action="eq-kind" data-kind="设备">设备 (${eqCount})</a>
+            <a class="${ui.eqKind === '管道' ? 'on' : ''}" data-action="eq-kind" data-kind="管道">管道 (${pipeCount})</a>
+          </div>
+          <div class="asset-search">
+            <input id="eq-search-input" placeholder="搜索位号、名称、材质或介质…" value="${esc(ui.eqQuery || '')}">
+            <span class="mag">⌕</span>
+          </div>
+          <select class="asset-select" id="eq-cond-select">
+            <option value="全部" ${(ui.eqCondFilter || '全部') === '全部' ? 'selected' : ''}>全部核认状态</option>
+            <option value="已确认" ${ui.eqCondFilter === '已确认' ? 'selected' : ''}>工况已确认</option>
+            <option value="待核认" ${ui.eqCondFilter === '待核认' ? 'selected' : ''}>含待核认部件</option>
+          </select>
+          <select class="asset-select" id="eq-risk-select">
+            <option value="全部" ${ui.eqRisk === '全部' ? 'selected' : ''}>全部风险等级</option>
+            <option value="Ⅳ" ${ui.eqRisk === 'Ⅳ' ? 'selected' : ''}>台账风险 Ⅳ 级</option>
+            <option value="Ⅲ" ${ui.eqRisk === 'Ⅲ' ? 'selected' : ''}>台账风险 Ⅲ 级</option>
+            <option value="限压运行" ${ui.eqRisk === '限压运行' ? 'selected' : ''}>检验结论：限压运行</option>
+          </select>
+          <select class="asset-select" id="eq-sort-select">
+            <option value="status" ${ui.eqSort !== 'tag' ? 'selected' : ''}>排序：状态优先</option>
+            <option value="tag" ${ui.eqSort === 'tag' ? 'selected' : ''}>排序：按位号</option>
+          </select>
+          <span class="right small">共 ${rowsData.length} / ${all.length} 项</span>
+        </div>
+        <div class="gridwrap" style="border-top:1px solid var(--line);border-radius:0 0 3px 3px">
+          <div class="grid-scroll">
+            <table class="grid" id="eq" style="min-width:1040px">
+              <thead><tr>
+                <th>位号 / 管道编号</th><th>设备 / 管道名称</th><th>材质</th>
+                <th>操作温 / 压</th><th>所属主项 / 回路</th><th>工况核认</th><th>生效 / 待裁机理</th><th>检验状态 / 上次检验</th>
+              </tr></thead>
+              <tbody>${rows || '<tr><td colspan="8" class="empty">没有符合筛选条件的设备或管道</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
 }
 
 function viewEquipmentDetail(id) {
   const e = DB.equipment.find(x => x.id === id) || DB.equipment[0];
-  const key = 'eq:' + id;
-  const active = state.tab[key] || '详情';
-  const head = `${crumbs('设备清单', [...DB.orgPath, e.id])}
-    ${pageHead(`设备详情：${e.id}`, { edit: true, print: true, extra: `<button class="btn ghost-blue" data-action="modal" data-modal="newEch">＋ 条件历史</button>` })}
-    ${equipmentTabs(active, id)}`;
-  let body = '';
-  if (active === '详情') body = eqDetails(e);
-  else if (active === '检验计划') body = eqSchedule(e);
-  else if (active === '条件历史') body = eqCondition(e);
-  else if (active === '层级') body = eqHierarchy(e);
-  else if (active === '风险评估') body = eqRbi(e);
-  else if (active === '技术规格') body = eqSpecs(e);
-  else body = `<div class="pad"><div class="empty">该设备的「<b>${esc(active)}</b>」暂无记录。</div></div>`;
-  return head + body;
+  if (!e) return '<div class="pad"><div class="empty">未找到可展示的设备档案。</div></div>';
+  return renderEquipmentDetail(e);
 }
 
-function eqDetails(e) {
-  const photo = `<svg viewBox="0 0 420 210" width="100%" height="100%">
-    <defs><linearGradient id="mtl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7ebee"/><stop offset=".45" stop-color="#c9d1d7"/><stop offset="1" stop-color="#a7b2ba"/></linearGradient></defs>
-    <rect x="0" y="0" width="420" height="210" fill="#f4f6f7"/>
-    <ellipse cx="210" cy="190" rx="150" ry="10" fill="#dfe4e8"/>
-    <rect x="58" y="58" width="290" height="104" rx="52" fill="url(#mtl)" stroke="#93a0ab"/>
-    <rect x="120" y="58" width="8" height="104" fill="#b3bec6"/><rect x="276" y="58" width="8" height="104" fill="#b3bec6"/>
-    <rect x="150" y="58" width="4" height="104" fill="#bfc9d0"/><rect x="200" y="58" width="4" height="104" fill="#bfc9d0"/><rect x="250" y="58" width="4" height="104" fill="#bfc9d0"/>
-    <rect x="40" y="92" width="24" height="36" rx="4" fill="#9aa8b2"/>
-    <rect x="342" y="92" width="24" height="36" rx="4" fill="#9aa8b2"/>
-    <rect x="176" y="36" width="46" height="26" rx="4" fill="#b6c1c9" stroke="#93a0ab"/>
-    <text x="210" y="196" font-size="9" fill="#8b96a1" text-anchor="middle">E000199 · 煤油冷却器</text>
-  </svg>`;
-  return `
-  ${section('详情',
-    `<div class="banner" style="margin-top:0"><span>ⓘ</span><span>标黄字段为必填项。最后修改：<b>${esc(e.lastModified)}</b>，修改人 古罗塔。</span>
-      <span class="right"><a class="title-link" data-action="toast" data-msg="原型未开放行内编辑">编辑</a></span></div>
-     <div style="display:grid;grid-template-columns:1fr 300px;gap:16px">
-      <div>
-        ${defRows([
-          { k: '物理 ID', v: e.id }, { k: '制造商 / 供应商', v: e.manufacturer },
-          { k: '简短描述', v: e.short }, { k: '制造商', v: e.mfr || '—' },
-          { k: '层级', v: `<span class="link">${esc(e.hierarchy)}</span>` }, { k: '制造商零件号', v: e.partNo },
-          { k: '描述', v: e.description }, { k: '序列号', v: e.serial },
-          { k: 'SAP 设备编号', v: e.sap }, { k: '供应商', v: e.supplier || '—' },
-          { k: '设备类别', v: e.group }, { k: '采购日期', v: e.purchased || '—' },
-          { k: 'SAP 类型', v: e.sapType }, { k: '法规 / 属地检验 / 管辖', v: e.jurisdiction || '—' },
-          { k: '材质', v: e.material }, { k: '经度', v: e.longitude || '—' },
-          { k: '投用日期', v: e.start }, { k: '纬度', v: e.latitude || '—' },
-          { k: '启用', v: e.active ? '☑' : '☐' }, { k: '备用设备', v: e.spare ? '☑' : '☐' },
-          { k: '设备状态', v: `<span class="chip green">${e.status}</span>` }, { k: '检验原因', v: e.reason },
-          { k: '关键度代码', v: e.critical }, { k: 'HEMP（高危设备管理）', v: e.hemp ? '☑' : '☐' },
-          { k: '执行风险评估', v: e.performRbi ? '☑' : '☐' }
-        ])}
-      </div>
-      <div style="border:1px solid var(--line);height:210px;overflow:hidden">${photo}</div>
-     </div>`)}
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const a = el.dataset.action;
+    if (a === 'eq-tree-tab') { ui.eqTreeTab = el.dataset.tab; ui.eqNode = 'ALL'; render(); }
+    else if (a === 'eq-node') { ui.eqNode = el.dataset.node; render(); }
+    else if (a === 'eq-kind') { ui.eqKind = el.dataset.kind; render(); }
+    else if (a === 'eq-jump-trace') {
+      const tag = el.dataset.tag;
+      if (tag) ui.compSelected = tag;
+      ui.compSubView = 'trace';
+      if (String(location.hash || '').split('?')[0] === '#/components') render();
+      else location.hash = '#/components';
+    }
+  });
 
-  ${section('检验计划', scheduleTable(), { meta: '5 条计划', tools: '<span class="tool">⇩</span><span class="tool">⌗</span><span class="tool">＋</span>' })}
+  document.addEventListener('input', e => {
+    if (e.target.id === 'eq-search-input') {
+      const pos = e.target.selectionStart;
+      ui.eqQuery = e.target.value;
+      render();
+      const inp = document.getElementById('eq-search-input');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    } else if (e.target.dataset && e.target.dataset.action === 'eq-tree-search') {
+      const pos = e.target.selectionStart;
+      ui.eqTreeQuery = e.target.value;
+      render();
+      const inp = document.querySelector('[data-action="eq-tree-search"]');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    }
+  });
 
-  ${section('条件历史',
-    grid({
-      id: 'ech',
-      columns: [{ label: '', w: '30px' }, { label: '条件历史编号' }, { label: '日期' }, { label: '事件' }, { label: '说明' }, { label: '范围' }, { label: '状态' }],
-      rows: DB.conditionHistory.map(c => `<tr>
-        <td><span class="pen">✎</span></td><td><span class="lnk" data-action="toast" data-msg="已打开条件历史 ${c.id}（原型）">${c.id}</span></td>
-        <td>${c.date}</td><td>${c.event}</td><td>${c.desc}</td><td>${c.scope}</td><td>${statusChip(c.status)}</td>
-      </tr>`),
-      search: false
-    }))}
-  `;
+  document.addEventListener('change', e => {
+    if (e.target.id === 'eq-cond-select') { ui.eqCondFilter = e.target.value; render(); }
+    else if (e.target.id === 'eq-risk-select') { ui.eqRisk = e.target.value; render(); }
+    else if (e.target.id === 'eq-sort-select') { ui.eqSort = e.target.value; render(); }
+  });
 }
-
-function eqSchedule(e) {
-  return `<div class="pad">${section('检验计划', scheduleTable(), { meta: '5 条计划' })}</div>`;
-}
-
-function eqCondition(e) {
-  return `<div class="pad">
-    <div class="flexline" style="margin-bottom:8px">
-      <button class="btn primary" data-action="modal" data-modal="newEch">＋ 新建条件历史</button>
-      <span class="small">移动端创建的条件历史会在设备重新联网后自动同步。</span>
-    </div>
-    ${grid({
-      id: 'ech2',
-      columns: [{ label: '', w: '30px' }, { label: '条件历史编号' }, { label: '日期' }, { label: '事件' }, { label: '说明' }, { label: '范围' }, { label: '状态' }, { label: '创建人' }],
-      rows: DB.conditionHistory.map(c => `<tr>
-        <td><span class="pen">✎</span></td><td><span class="lnk">${c.id}</span></td><td>${c.date}</td><td>${c.event}</td>
-        <td>${c.desc}</td><td>${c.scope}</td><td>${statusChip(c.status)}</td><td>${c.by}</td>
-      </tr>`)
-    })}
-  </div>`;
-}
-
-function eqHierarchy(e) {
-  const circuits = DB.circuits.filter(c => c.equipment === e.id);
-  const nodes = circuits.length ? circuits.map(c => `<div class="node" style="padding-left:18px"><span class="tw">▾</span><span class="nm link" data-action="go" data-hash="#/circuit/${c.id}">${c.id}</span><span class="meta">${c.cmls} 个监测点</span></div>`).join('')
-    : `<div class="node" style="padding-left:18px"><span class="tw"></span><span class="nm">未关联回路</span></div>`;
-  return `<div class="pad">${section('层级',
-    `<div class="tree">
-      <div class="node"><span class="tw">▾</span><span class="nm">${esc(DB.unit)}</span><span class="meta">装置</span></div>
-      <div class="node" style="padding-left:18px"><span class="tw">▾</span><span class="nm link">${e.id} — ${esc(e.short)}</span><span class="meta">${e.group}</span></div>
-      ${nodes}
-      <div class="node" style="padding-left:36px"><span class="tw">▾</span><span class="nm">部件</span><span class="meta">${DB.rbi.length}</span></div>
-      ${DB.rbi.map(r => `<div class="node" style="padding-left:54px"><span class="tw"></span><span class="nm">${esc(r.component)}</span><span class="meta">${r.fm}</span></div>`).join('')}
-    </div>`)}</div>`;
-}
-
-function eqRbi(e) {
-  return `<div class="pad">${section('风险评估',
-    grid({
-      id: 'rbi',
-      columns: [{ label: '', w: '30px' }, { label: '部件' }, { label: '腐蚀回路' }, { label: '失效模式' }, { label: '状态' }, { label: '评估编号' }, { label: '间隔' }, { label: '' }],
-      rows: DB.rbi.map(r => `<tr>
-        <td><span class="pen">✎</span></td><td>${esc(r.component)}</td>
-        <td><span class="lnk" data-action="go" data-hash="#/loop/INPEXS4-CEMD">${r.loop}</span></td>
-        <td>${r.fm}</td><td>${statusChip(r.status)}</td><td>${r.assessment}</td><td>${r.interval}</td>
-        <td><button class="btn sm" data-action="modal" data-modal="addScope" data-rbi="${r.assessment}">加入范围</button>
-          ${r.schedule ? `<span class="chip green">${esc(r.schedule)}</span>` : ''}</td>
-      </tr>`)
-    }))}</div>`;
-}
-
-function eqSpecs(e) {
-  const specs = [
-    ['设计', '设计压力', '', 'bar(g)', '18.5'],
-    ['设计', '设计温度', '', '°C', '160'],
-    ['腐蚀', '腐蚀裕量', '', 'mm', '3.00'],
-    ['腐蚀', '材质', '', '', e.material]
-  ];
-  return `<div class="pad">${section('技术规格',
-    grid({
-      id: 'specs',
-      columns: [{ label: '类别' }, { label: '名称' }, { label: '限定' }, { label: '单位' }, { label: '数值' }, { label: '' }],
-      rows: specs.map(s => `<tr><td>${s[0]}</td><td>${s[1]}</td><td>${s[2] || '—'}</td><td>${s[3] || '—'}</td><td>${s[4]}</td><td><span class="pen">✎</span></td></tr>`)
-    }))}</div>`;
-}
-
-/* ---------------- 回路 ---------------- */
 
 registerRoutes({
   equipment: p => (p[1] ? viewEquipmentDetail(p[1]) : viewEquipmentList())
 });
+
+export { viewEquipmentList };

@@ -6,12 +6,12 @@ export default defineConfig({
   base: './',
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: 5174,
     open: false,
-    // 后端骨架跑在 8000，前端用 /api 前缀联调
+    // 后端骨架跑在 8080，前端用 /api 前缀联调
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8080',
         changeOrigin: true
       }
     },

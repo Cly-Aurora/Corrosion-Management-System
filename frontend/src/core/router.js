@@ -1,9 +1,10 @@
 /* hash 路由 + 视图注册表 */
-import { state } from './store.js';
+import { state, ui } from './store.js';
 import { shellHTML } from './shell.js';
 import { $ } from './ui.js';
 
 const routes = Object.create(null);
+let lastRouteHash = '';
 
 /* 视图模块在导入时注册：key -> (parts) => html */
 function registerRoutes(map) {
@@ -34,13 +35,25 @@ function tabKeyFor(parts) {
 }
 
 function render() {
+  const curHash = location.hash || '#/home';
   const { parts } = routeInfo();
-  const qs = location.hash.split('?')[1] || '';
+  const qs = curHash.split('?')[1] || '';
   const tp = new URLSearchParams(qs).get('tab');
   const tk = tabKeyFor(parts);
   if (tp && tk) state.tab[tk] = tp;
-  const vp = new URLSearchParams(qs).get('view');
-  if (vp && (parts[0] === 'home' || parts.length === 0)) state.dash = vp;
+  if (curHash !== lastRouteHash) {
+    if (parts[0] === 'schedules') {
+      const params = new URLSearchParams(qs);
+      if (params.has('status') || params.has('q')) {
+        ui.schedFilter = params.get('status') || '全部';
+        ui.schedQuery = params.get('q') || '';
+      } else if (lastRouteHash.startsWith('#/schedules?') && curHash === '#/schedules') {
+        ui.schedFilter = '全部';
+        ui.schedQuery = '';
+      }
+    }
+    lastRouteHash = curHash;
+  }
   const root = document.getElementById('app');
   root.innerHTML = shellHTML(activeNav(parts));
   const view = $('#view');

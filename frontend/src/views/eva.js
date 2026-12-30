@@ -5,6 +5,12 @@ import { state } from '../core/store.js';
 import { esc, statusChip, crumbs, pageHead, tabsHTML, section, grid } from '../core/ui.js';
 import { registerRoutes } from '../core/router.js';
 
+function ledgerNumber(value, digits) {
+  if (value == null || value === '') return '—';
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toFixed(digits) : '—';
+}
+
 function viewEva(cid) {
   const c = DB.circuits.find(x => x.id === cid) || DB.circuits[0];
   const key = 'eva:' + cid;
@@ -17,8 +23,7 @@ function viewEva(cid) {
   else if (active === '测量') body = evaMeasurement();
   else body = evaResults();
 
-  return `${crumbs('回路清单', [...DB.orgPath, c.id, '极值分析'])}
-  ${pageHead(`极值分析（EVA）`, { edit: false, close: true, extra: `<button class="btn primary" data-action="eva-calc">${state.busy ? '计算中…' : '计算'}</button>` })}
+  return `${pageHead(`极值分析（EVA）`, { back: { label: `回路详情（${c.id}）`, hash: `#/circuit/${c.id}` }, edit: false, close: false, extra: `<button class="btn primary" data-action="eva-calc">${state.busy ? '计算中…' : '计算'}</button>` })}
   ${section('详情', `
     <div class="flexline" style="gap:20px;flex-wrap:wrap;padding:2px 0 8px;border-bottom:1px solid var(--line-2)">
       <span class="kv">检验事件</span><span>${esc(ev.inspectionEvent)}</span>
@@ -27,8 +32,8 @@ function viewEva(cid) {
     </div>
     <div style="display:grid;grid-template-columns:420px 1fr;gap:24px;margin-top:10px">
       <table class="plain eva-mini">
-        <tr><th style="width:40%">监测点描述</th><th>上次检验</th><th class="n">公称壁厚</th><th class="n">最小实测</th></tr>
-        ${DB.cmls.slice(0, 5).map(c2 => `<tr><td>${c2.desc}</td><td>${c2.lastDate}</td><td class="n">${c2.charTk.toFixed(2)}</td><td class="n">${c2.lastValue.toFixed(3)}</td></tr>`).join('')}
+        <tr><th style="width:40%">监测点描述</th><th>最近台账日期</th><th class="n">公称壁厚</th><th class="n">台账参考最小</th></tr>
+        ${(Array.isArray(DB.cmls) ? DB.cmls : []).slice(0, 5).map(c2 => `<tr><td>${esc(c2.desc || '—')}</td><td>${esc(c2.lastDate || '—')}</td><td class="n">${ledgerNumber(c2.charTk, 2)}</td><td class="n">${ledgerNumber(c2.lastValue, 3)}</td></tr>`).join('')}
         <tr><td>1 号管线</td><td>2020-01-05</td><td class="n">7.06</td><td class="n">6.921</td></tr>
         <tr><td>支架 G3</td><td>2020-01-05</td><td class="n">7.06</td><td class="n">6.870</td></tr>
         <tr><td>弯头</td><td>2020-01-05</td><td class="n">7.06</td><td class="n">6.912</td></tr>
@@ -45,6 +50,7 @@ function viewEva(cid) {
       </div>
     </div>`, { tools: '<span class="tool">⤢</span>' })}
   ${tabsHTML(tabs, active, key)}
+  <div style="padding:8px 12px 0"><div class="msg info" data-eva-ledger-note style="margin:0"><span class="ic">ⓘ</span><span>EVA 演示值，采用台账参考值，不代表四来源实测；来源化测厚见设备详情→测厚点位及趋势。</span></div></div>
   <div style="padding:8px 0 0">${body}</div>`;
 }
 
@@ -65,7 +71,6 @@ function evaSummary() {
 function evaStratification() {
   return `<div class="pad">
     <div class="flexline" style="margin-bottom:6px">
-      <button class="btn primary" data-action="toast" data-msg="请在监测点清单中选中监测点后使用「分层」">＋ 新建分层</button>
       <span class="small">在管板总览或监测点网格中按住 Ctrl 多选，即可建立分层。</span>
     </div>
     ${grid({
@@ -81,22 +86,25 @@ function evaStratification() {
 
 function evaMeasurement() {
   return `<div class="pad">
-    <div class="banner"><span>ⓘ</span><span>测量集 <b>SE1198M15739</b> · 20 个监测点 · 上次计算 2020-01-22 09:10:42</span></div>
+    <div class="banner"><span>ⓘ</span><span>测量集 <b>SE1198M15739</b> · 20 个监测点 · 上次计算 2020-01-22 09:10:42 · 台账参考读数（历史演示）</span></div>
     ${grid({
       id: 'meas',
-      columns: [{ label: '监测点' }, { label: '日期' }, { label: '壁厚读数 (mm)' }, { label: '温度 (°C)' }, { label: '方法' }, { label: '技术员' }, { label: '状态' }],
-      rows: DB.cmls.map(c => `<tr>
-        <td>${c.name}</td><td>2020-01-22</td><td class="num editable" contenteditable="true">${c.lastValue.toFixed(3)}</td><td class="num">118</td><td>超声测厚</td><td>维尔梅尔</td><td>${statusChip('已测量')}</td>
+      columns: [{ label: '监测点' }, { label: '日期' }, { label: '台账参考读数 (mm)' }, { label: '温度 (°C)' }, { label: '方法' }, { label: '技术员' }, { label: '状态' }],
+      rows: (Array.isArray(DB.cmls) ? DB.cmls : []).map(c => `<tr>
+        <td>${esc(c.name || '—')}</td><td>2020-01-22</td><td class="num editable" contenteditable="true">${ledgerNumber(c.lastValue, 3)}</td><td class="num">118</td><td>超声测厚</td><td>维尔梅尔</td><td>${statusChip(c.status || '—')}</td>
       </tr>`),
       tools: false
     })}
-    <div class="flexline" style="justify-content:flex-end;margin-top:8px"><button class="btn primary" data-action="toast" data-msg="测量集已保存并计算（模拟）">保存并计算</button></div>
   </div>`;
 }
 
 function evaResults() {
   const ev = DB.eva;
-  const rows = ev.results.map(x => `<tr class="${x.driving ? 'selected' : ''}" data-action="toast" data-msg="已选中 ${esc(x.stratum)}，图表同步更新（模拟）">
+  const ledgerValues = (Array.isArray(DB.cmls) ? DB.cmls : [])
+    .map((c, index) => ({ raw: c && c.lastValue, index }))
+    .filter(item => item.raw != null && item.raw !== '' && Number.isFinite(Number(item.raw)))
+    .map(item => ({ value: Number(item.raw), index: item.index }));
+  const rows = ev.results.map(x => `<tr class="${x.driving ? 'selected' : ''}">
     <td>${esc(x.stratum)}</td><td>${x.calc}</td><td>${x.by}</td>
     <td class="num">${x.loc.toFixed(3)}</td><td class="num">${x.scale.toFixed(3)}</td>
     <td class="num">${x.ks.toFixed(3)}</td><td class="num">${x.ad.toFixed(3)}</td>
@@ -112,10 +120,14 @@ function evaResults() {
         ${Charts.stackedBar(ev.charts.labels, [{ name: '腐蚀速率', color: '#5b9bd5', values: ev.charts.corr.map(v => +(v * 1000).toFixed(0)) }], { width: 420, height: 190, max: 140 })}</div>
       <div class="chartcard"><h4>最小剩余壁厚</h4><div class="sub">Delta 法与分位法对比</div>
         ${Charts.area(ev.charts.minRem.map(v => +(v * 100).toFixed(0)), { width: 420, height: 190, min: 640, max: 700, color: '#c0504d', fill: 'rgba(192,80,77,.12)' })}</div>
-      <div class="chartcard"><h4>Gumbel 极值分布图</h4><div class="sub">外推分布法</div>
-        ${Charts.scatter(DB.cmls.map((c, i) => [c.lastValue, 6.9 + (i % 5) * 0.02]), { width: 420, height: 190, xLabel: '壁厚（mm）', yLabel: '约化变量' })}</div>
-      <div class="chartcard"><h4>实测值直方图</h4><div class="sub">分层 1 的全部监测点</div>
-        ${Charts.histogram(DB.cmls.map(c => c.lastValue), { width: 420, height: 190, bins: 9 })}</div>
+      <div class="chartcard"><h4>Gumbel 极值分布图（台账参考）</h4><div class="sub">外推分布法 · 台账参考值（历史演示）</div>
+        ${ledgerValues.length
+          ? Charts.scatter(ledgerValues.map((item, i) => [item.value, 6.9 + (i % 5) * 0.02]), { width: 420, height: 190, xLabel: '壁厚（mm，台账参考）', yLabel: '约化变量' })
+          : '<div class="empty" data-eva-chart-empty="scatter">暂无有效台账参考壁厚，无法绘制极值分布图</div>'}</div>
+      <div class="chartcard"><h4>台账参考值直方图</h4><div class="sub">分层 1 的全部监测点 · 台账参考值（历史演示）</div>
+        ${ledgerValues.length
+          ? Charts.histogram(ledgerValues.map(item => item.value), { width: 420, height: 190, bins: 9 })
+          : '<div class="empty" data-eva-chart-empty="histogram">暂无有效台账参考壁厚，无法绘制直方图</div>'}</div>
     </div>`;
   return `<div class="pad" style="padding-top:0">
     <div class="flexline" style="margin:6px 0"><span class="kv">结果按分层分别给出 · 置信区间单位为 mm</span>
@@ -145,8 +157,6 @@ function evaResults() {
     ${charts}
     <div class="flexline" style="justify-content:flex-end;gap:8px">
       <label class="small"><input type="checkbox" checked> 将 EVA 结果纳入比选（计算汇总）</label>
-      <button class="btn" data-action="toast" data-msg="已从计算汇总中移除 EVA（模拟）">从计算汇总移除</button>
-      <button class="btn primary" data-action="toast" data-msg="计算汇总已重算 · 下次检验日期由 EVA 驱动（模拟）">重算计算汇总</button>
     </div>
   </div>`;
 }

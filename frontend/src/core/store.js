@@ -5,13 +5,14 @@ const state = {
   busy: false,
   modal: null,
   selected: null,
-  dash: 'cmf',      // 仪表板当前视图（默认 CMF - 现代化）
-  dashMenu: false,
+  importResult: null,
+  dash: 'cmf',
   cmfFilter: '全部'
 };
 
-/* 跨模块共享的界面局部状态（eCH、测量集、屏障、IOW 等） */
+/* 跨模块共享的界面局部状态（eCH、测量集、IOW 等） */
 const ui = {
+  dashScope: 'ALL',
   echStep: 1,
   echTab: 'Inspection data and codes',
   echSec: null,
@@ -19,17 +20,81 @@ const ui = {
   echId: null,
   annoMode: false,
   annoSel: null,
+  kbCategory: '全部',
+  kbQuery: '',
+  kbCode: '5.1',
   msetStep: 1,
   msetCircuits: [],
   msetPick: [],
   msetId: null,
   msetCalcConfirm: false,
-  cairId: null,
-  cairTab: null,
   iowTab: null,
   dmLoopView: null,
-  barrierFilter: '\u5168\u90e8',
-  barrierDm: ''
+  eqTreeTab: 'asset',
+  eqNode: 'ALL',
+  eqKind: '全部',
+  eqCondFilter: '全部',
+  eqRisk: '全部',
+  eqSort: 'status',
+  eqQuery: '',
+  eqTreeQuery: '',
+  compSelected: null,
+  compSubView: 'matrix',
+  /* 工况核认：草稿按 unitId 常驻内存（会话内），切换部件/本地重渲染不丢；保存成功才清除 */
+  conditionDrafts: {},
+  conditionView: { equipmentId: null, activeUnitId: null, savingUnitId: null, error: '', notice: null },
+  archiveView: {
+    equipmentId: null,
+    query: '',
+    collapsed: {},
+    modal: null,
+    modalTab: 'review'
+  },
+  thicknessTrend: {
+    equipmentId: null,
+    partId: ''
+  },
+  iowView: {
+    equipmentId: null,
+    selectedIowId: ''
+  },
+  workpackView: {
+    equipmentId: null,
+    subview: 'trend',
+    recordScope: 'part',
+    treeTab: 'task',
+    treeQuery: '',
+    selectedTaskId: 'ALL',
+    selectedSource: 'ALL',
+    selectedDate: 'ALL',
+    query: '',
+    taskTypeFilter: 'ALL',
+    focusedTaskId: null,
+    drawerEchId: null
+  },
+  cmf: {
+    scope: 'ALL',
+    severity: '全部',
+    tab: 'bad-actors',
+    gapView: 'effective',
+    srcFilter: '全部来源',
+    typeFilter: '全部类型',
+    badQuery: '',
+    iowFilter: '全部',
+    drawerId: null,
+    hiddenSources: {}
+  },
+  loopsView: {
+    tab: 'loops',
+    status: '全部',
+    query: '',
+    iowFilter: '全部',
+    iowQuery: '',
+    memberFilter: '全部',
+    memberQuery: '',
+    taskStatus: '全部',
+    taskMechFilter: ''
+  }
 };
 
 export { state, ui };
