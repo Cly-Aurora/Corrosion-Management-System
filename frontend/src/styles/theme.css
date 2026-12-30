@@ -97,7 +97,7 @@ input:not([type=checkbox]):not([type=radio]):focus-visible,select:focus-visible,
 .mainnav{
   height:42px;display:flex;align-items:stretch;gap:1px;
   padding:0 8px;border-bottom:1px solid var(--line);background:#fff;
-  position:relative;z-index:30;overflow-x:auto;scrollbar-width:none;
+  position:sticky;top:0;z-index:45;box-shadow:0 2px 6px rgba(20,32,44,.06);overflow-x:auto;scrollbar-width:none;
 }
 .mainnav::-webkit-scrollbar{display:none}
 .mainnav a{
@@ -343,19 +343,22 @@ table.grid .pen{color:#5c6a77;cursor:pointer}
 .modal-mask{
   position:fixed;inset:0;background:rgba(20,30,40,.28);z-index:100;
   display:flex;align-items:flex-start;justify-content:center;padding-top:64px;
+  animation:fadeInBackdrop .14s ease-out;
 }
 .modal{
-  width:640px;max-width:calc(100vw - 40px);background:#fff;border-radius:3px;
-  box-shadow:var(--shadow);overflow:hidden;
+  width:640px;max-width:calc(100vw - 40px);background:#fff;border-radius:var(--radius-md);
+  border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;
+  animation:modalPopIn .16s ease-out;
 }
 .modal-head{
-  display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line);
+  background:#fcfdfe;
 }
 .modal-head h3{margin:0;font-size:var(--fs-md);font-weight:700;color:var(--teal)}
 .modal-head .x{margin-left:auto;cursor:pointer;color:#8794a0;font-size:var(--fs-md);line-height:1}
 .modal-body{padding:14px 16px;max-height:calc(100vh - 220px);overflow:auto}
 .modal-foot{
-  display:flex;justify-content:flex-end;gap:8px;padding:9px 12px;border-top:1px solid var(--line);
+  display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line);
   background:#fbfcfd;
 }
 .field{margin-bottom:12px}
@@ -366,7 +369,7 @@ table.grid .pen{color:#5c6a77;cursor:pointer}
   font-family:var(--font);
 }
 .field textarea{height:60px;padding:5px 7px;resize:vertical}
-.field input.req,.field select.req{background:var(--yellow);border-color:#e3d58c}
+.field input.req,.field select.req{background:#fffdf5;border-color:#e6cf8b;box-shadow:inset 3px 0 0 #e8a33d}
 .field .hint{font-size:var(--fs-xs);color:#5c6a77;margin-top:3px}
 .field-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
@@ -512,7 +515,7 @@ table.plain td.num{text-align:right;font-variant-numeric:tabular-nums}
 /* misc */
 .mono{font-family:Consolas,"SF Mono",monospace}
 .tag-y{background:var(--yellow);padding:0 3px}
-.empty{padding:14px;font-size:var(--fs-sm);color:#5c6a77;text-align:center}
+.empty{padding:28px 16px;font-size:var(--fs-sm);color:var(--muted);text-align:center;background:#fcfdfe}
 .flexline{display:flex;align-items:center;gap:8px}
 .mt6{margin-top:6px}.mt10{margin-top:10px}.mb6{margin-bottom:6px}
 .nowrap{white-space:nowrap}
@@ -679,7 +682,7 @@ table.plain td{padding:4px 8px}
 .totline b{color:#1f2a33}
 /* ===== eCH 布局（左子导航 + 内容） ===== */
 .echlayout{display:grid;grid-template-columns:196px minmax(0,1fr);gap:14px;padding:0 12px 24px;align-items:start}
-.echside{border:1px solid var(--line);background:#fbfcfd;position:sticky;top:8px}
+.echside{border:1px solid var(--line);background:#fbfcfd;position:sticky;top:50px}
 .echside a{display:block;padding:7px 9px;font-size:var(--fs-sm);color:#54616c;border-bottom:1px solid var(--line);cursor:pointer}
 .echside a:last-child{border-bottom:0}
 .echside a:hover{background:#f4f8fc}
@@ -793,7 +796,7 @@ table.riskmatrix th{background:#f7fafc;border:1px solid var(--line);padding:4px;
 table.riskmatrix td{border:1px solid #fff;height:34px;text-align:center;color:#fff;font-weight:600;text-shadow:0 1px 1px rgba(0,0,0,.25)}
 table.riskmatrix td.sel{outline:3px solid #1f2a33;outline-offset:-3px}
 /* ===== 回路详情：整页滚动 + 吸顶锚点导航 ===== */
-.loopanchor{position:sticky;top:0;z-index:6;background:#fff;margin:0;padding:0 4px;box-shadow:0 1px 0 var(--line)}
+.loopanchor{position:sticky;top:42px;z-index:6;background:#fff;margin:0;padding:0 4px;box-shadow:0 1px 0 var(--line)}
 .loopanchor a{padding:8px 9px}
 .loopscroll{scroll-behavior:smooth}
 .loopscroll .secblock{border-bottom:1px solid var(--line-2)}
@@ -1073,6 +1076,8 @@ table.grid tbody tr:hover td.sticky-col{background:#f7fbfe}
 .dash-wrap{padding:10px 14px 16px;display:flex;flex-direction:column;gap:10px;background:var(--canvas);min-height:calc(100vh - 135px)}
 .dash-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
 .dash-wrap .chartcard{border:1px solid var(--line);background:#fff;border-radius:var(--radius-sm);padding:10px 12px;display:flex;flex-direction:column;min-width:0}
+.dash-wrap .chartcard.is-mock-card{border-style:dashed;border-color:#cdd7e2;background:#fcfdff}
+.pi-card.is-mock{border-style:dashed;border-color:#cfd8e0;background:#fafbfd}
 .dash-wrap .card-head-row{margin-bottom:6px;gap:8px}
 .dash-wrap .card-head-row h4{margin:0;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:#1e3a56}
 .dash-wrap .card-head-row .sub-inline{font-size:11.5px;color:#71808e;font-weight:400}
@@ -1240,8 +1245,15 @@ table.grid tbody tr:hover td.sticky-col{background:#f7fbfe}
 .cmf-code-pill{display:inline-flex;align-items:center;font-family:Consolas,monospace;font-size:11.5px;font-weight:600;padding:0 5px;border-radius:2px;background:#fff8eb;color:#8f6206;border:1px solid #efd8a4;margin:1px 3px 1px 0}
 
 /* ---------- 四来源趋势滑出抽屉 ---------- */
+body.drawer-open{overflow:hidden}
+@keyframes drawerSlideIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadeInBackdrop{from{opacity:0}to{opacity:1}}
+@keyframes modalPopIn{from{transform:translateY(-8px) scale(.99);opacity:0}to{transform:none;opacity:1}}
 .cmf-backdrop{position:fixed;inset:0;background:rgba(16,28,40,.32);z-index:80}
-.cmf-drawer{position:fixed;top:0;right:0;bottom:0;width:620px;max-width:96vw;background:#fff;box-shadow:var(--shadow);border-left:1px solid var(--line);z-index:90;display:flex;flex-direction:column}
+.cmf-drawer{position:fixed;top:0;right:0;bottom:0;width:620px;max-width:96vw;background:#fff;box-shadow:var(--shadow);border-left:1px solid var(--line);z-index:90;display:flex;flex-direction:column;color-scheme:light}
+.cmf-backdrop.is-entering,.comp-backdrop.is-entering{animation:fadeInBackdrop .16s ease-out}
+.cmf-drawer.is-entering,.comp-drawer.is-entering{animation:drawerSlideIn .18s cubic-bezier(.2,.8,.2,1)}
+@media(prefers-reduced-motion:reduce){.cmf-drawer.is-entering,.comp-drawer.is-entering,.cmf-backdrop.is-entering,.comp-backdrop.is-entering,.modal-mask,.modal{animation:none!important}}
 .cmf-drawer-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:#fcfdfe}
 .cmf-drawer-head-main{min-width:0;flex:1}
 .cmf-drawer-title{margin:0;font-size:15px;font-weight:600;color:#1e2f3d;display:flex;align-items:center;gap:7px;flex-wrap:wrap}

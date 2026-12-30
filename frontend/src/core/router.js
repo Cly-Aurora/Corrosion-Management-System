@@ -5,6 +5,7 @@ import { $ } from './ui.js';
 
 const routes = Object.create(null);
 let lastRouteHash = '';
+let wasDrawerOpen = false;
 
 /* 视图模块在导入时注册：key -> (parts) => html */
 function registerRoutes(map) {
@@ -65,6 +66,17 @@ function render() {
   const head = parts[0] || 'home';
   const handler = routes[head] || routes.__default;
   view.innerHTML = handler ? handler(parts) : '<div class="pad"><div class="empty">页面不存在</div></div>';
+  const hasQuery = view && typeof view.querySelector === 'function';
+  const drawerEl = hasQuery ? view.querySelector('.cmf-drawer, .comp-drawer') : null;
+  const backdropEl = hasQuery ? view.querySelector('.cmf-backdrop, .comp-backdrop') : null;
+  if (drawerEl && !wasDrawerOpen) {
+    if (drawerEl.classList) drawerEl.classList.add('is-entering');
+    if (backdropEl && backdropEl.classList) backdropEl.classList.add('is-entering');
+  }
+  wasDrawerOpen = Boolean(drawerEl);
+  if (typeof document !== 'undefined' && document.body && document.body.classList) {
+    document.body.classList.toggle('drawer-open', wasDrawerOpen);
+  }
   window.scrollTo(0, 0);
 }
 

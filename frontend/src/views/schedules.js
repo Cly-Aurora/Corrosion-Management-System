@@ -152,6 +152,7 @@ function renderTasksTab(st, tasks, counts, defaultLoop) {
     <span class="comp-sep"></span>
     <span class="comp-toolbar-label">类型</span>
     ${['全部类型', '测厚任务', '数据核实任务'].map(tp => `<button type="button" class="comp-pill-btn${typeFilter === tp ? ' active' : ''}" data-action="sched-type-filter" data-value="${esc(tp)}">${esc(tp)}</button>`).join('')}
+    ${(f !== '全部' || typeFilter !== '全部类型' || Boolean(q)) ? '<button type="button" class="btn sm" data-action="sched-clear">清空筛选</button>' : ''}
     <div class="comp-spacer"></div>
     <span class="comp-result-hint">显示 ${rowsData.length} / ${counts.total} 条</span>
     <input id="sched-search-input" class="comp-search" type="search" placeholder="搜索任务编号、类型、机理、设备或部件…" value="${esc(ui.schedQuery || '')}">
@@ -317,6 +318,7 @@ function renderAuditTab(st, auditRows) {
     <button type="button" class="comp-pill-btn${af === '全部' ? ' active' : ''}" data-action="sched-audit-filter" data-value="全部">全部变更<span class="comp-pill-cnt">${auditRows.length}</span></button>
     <button type="button" class="comp-pill-btn${af === 'iow' ? ' active' : ''}" data-action="sched-audit-filter" data-value="iow">IOW 越界提前</button>
     <button type="button" class="comp-pill-btn${af === 'manual' ? ' active' : ''}" data-action="sched-audit-filter" data-value="manual">人工调整</button>
+    ${(af !== '全部' || Boolean(q)) ? '<button type="button" class="btn sm" data-action="sched-audit-clear">清空筛选</button>' : ''}
     <div class="comp-spacer"></div>
     <span class="comp-result-hint">显示 ${rows.length} / ${auditRows.length} 条</span>
     <input id="sched-audit-search" class="comp-search" type="search" placeholder="搜索任务编号、对象或原因…" value="${esc(st.auditQuery || '')}">
@@ -570,6 +572,15 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       render();
     } else if (a === 'sched-audit-filter') {
       st.auditFilter = el.dataset.value || '全部';
+      render();
+    } else if (a === 'sched-clear') {
+      ui.schedFilter = '全部';
+      st.typeFilter = '全部类型';
+      ui.schedQuery = '';
+      render();
+    } else if (a === 'sched-audit-clear') {
+      st.auditFilter = '全部';
+      st.auditQuery = '';
       render();
     } else if (a === 'sched-ech-open') {
       st.drawerTaskId = el.dataset.id || null;

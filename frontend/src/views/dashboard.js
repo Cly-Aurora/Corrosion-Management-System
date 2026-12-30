@@ -252,7 +252,7 @@ function renderTopLoopsCard(topLoops) {
   const rows = Array.isArray(topLoops) ? topLoops : [];
   const maxVal = Math.max(...rows.map(x => Number(x.rate)).filter(Number.isFinite), 0.1);
   const barColor = rate => (rate >= 5 ? '#d9534f' : rate >= 2 ? '#e67e22' : rate >= 0.5 ? '#e8a33d' : '#2b9bb3');
-  return `<div class="chartcard">
+  return `<div class="chartcard is-mock-card">
     <div class="card-head-row">
       <h4><span class="head-bar"></span>腐蚀速率最快回路 TOP 10</h4>
       <span class="sub-inline">mm/y</span>
@@ -302,7 +302,7 @@ function renderPiMonitorCard(loops) {
         const deltaCls = it.dir === 'up' ? 'up' : it.dir === 'down' ? 'down' : 'neutral';
         const arrow = it.dir === 'up' ? '▲ ' : it.dir === 'down' ? '▼ ' : '';
         const valCls = it.value === '待接入' ? 'pi-val muted' : 'pi-val';
-        return `<div class="pi-card ${alertCls} ${it.loopId ? 'clickable' : ''}" ${it.loopId ? `data-action="go" data-hash="#/loop/${esc(encodeURIComponent(it.loopId))}"` : ''}>
+        return `<div class="pi-card ${alertCls} ${it.mock ? 'is-mock' : ''} ${it.loopId ? 'clickable' : ''}" ${it.loopId ? `data-action="go" data-hash="#/loop/${esc(encodeURIComponent(it.loopId))}"` : ''}>
           <div class="pi-card-top">
             <span class="pi-dot">▣</span>
             <span class="pi-tag-name" title="${esc(it.id)}">${esc(it.id)}</span>

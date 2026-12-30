@@ -155,7 +155,9 @@ function viewLoopList() {
         <section class="cmf-panel">
           <div class="cmf-toolbar">
             <span class="cmf-toolbar-lab">状态</span>${pills}
+            ${(st.iowFilter !== '全部' || Boolean(q)) ? '<button type="button" class="btn sm" data-action="loops-iow-clear">清空筛选</button>' : ''}
             <div class="cmf-spacer"></div>
+            <span class="comp-result-hint">显示 ${filtered.length} / ${iowData.iows.length} 项</span>
             <input id="loops-iow-search" class="cmf-search" type="search" placeholder="筛选参数 / 编号 / 回路 / 机理" value="${esc(st.iowQuery || '')}">
           </div>
           <div class="cmf-table-wrap">
@@ -223,7 +225,9 @@ function viewLoopList() {
       <section class="cmf-panel">
         <div class="cmf-toolbar">
           <span class="cmf-toolbar-lab">覆盖状态</span>${statusPills}
+          ${(st.status !== '全部' || Boolean(q)) ? '<button type="button" class="btn sm" data-action="loops-clear">清空筛选</button>' : ''}
           <div class="cmf-spacer"></div>
+          <span class="comp-result-hint">显示 ${loopRowsData.length} / ${allLoops.length} 个</span>
           <input id="loops-search" class="cmf-search" type="search" placeholder="筛选编号 / 名称 / 装置" value="${esc(st.query || '')}">
         </div>
         <div class="cmf-table-wrap">
@@ -293,6 +297,18 @@ if (typeof document !== 'undefined') {
     }
     if (action === 'loops-iow-filter') {
       st.iowFilter = el.dataset.value || '全部';
+      render();
+      return;
+    }
+    if (action === 'loops-clear') {
+      st.status = '全部';
+      st.query = '';
+      render();
+      return;
+    }
+    if (action === 'loops-iow-clear') {
+      st.iowFilter = '全部';
+      st.iowQuery = '';
       render();
       return;
     }

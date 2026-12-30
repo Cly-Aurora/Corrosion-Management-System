@@ -146,7 +146,7 @@ function renderTrendDrawerHTML(row, hiddenSources = {}) {
           <h2 class="cmf-drawer-title">${esc(row.unitLabel)} <span class="chip ${sevCls}">${esc(row.severity)}</span></h2>
           <div class="cmf-drawer-sub">${esc(row.loopId || '—')} · ${esc(row.cml)} · 名义 ${nomTxt} · Tmin ${tminTxt}</div>
         </div>
-        <button type="button" class="cmf-drawer-close" data-action="cmf-drawer-close" title="关闭">×</button>
+        <button type="button" class="cmf-drawer-close" data-action="cmf-drawer-close" title="关闭 (Esc)">×</button>
       </div>
       <div class="cmf-drawer-body">
         <div class="cmf-metric-row">

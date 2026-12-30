@@ -247,6 +247,9 @@ function viewEquipmentList() {
             <option value="status" ${ui.eqSort !== 'tag' ? 'selected' : ''}>排序：状态优先</option>
             <option value="tag" ${ui.eqSort === 'tag' ? 'selected' : ''}>排序：按位号</option>
           </select>
+          ${(ui.eqKind !== '全部' || (ui.eqCondFilter || '全部') !== '全部' || (ui.eqRisk || '全部') !== '全部' || (ui.eqNode || 'ALL') !== 'ALL' || Boolean((ui.eqQuery || '').trim()))
+            ? '<button type="button" class="btn sm" data-action="eq-reset-filters">清空筛选</button>'
+            : ''}
           <span class="right small">共 ${rowsData.length} / ${all.length} 项</span>
         </div>
         <div class="gridwrap" style="border-top:1px solid var(--line);border-radius:0 0 3px 3px">
@@ -279,6 +282,14 @@ if (typeof document !== 'undefined') {
     if (a === 'eq-tree-tab') { ui.eqTreeTab = el.dataset.tab; ui.eqNode = 'ALL'; render(); }
     else if (a === 'eq-node') { ui.eqNode = el.dataset.node; render(); }
     else if (a === 'eq-kind') { ui.eqKind = el.dataset.kind; render(); }
+    else if (a === 'eq-reset-filters') {
+      ui.eqKind = '全部';
+      ui.eqCondFilter = '全部';
+      ui.eqRisk = '全部';
+      ui.eqNode = 'ALL';
+      ui.eqQuery = '';
+      render();
+    }
     else if (a === 'eq-jump-trace') {
       const tag = el.dataset.tag;
       if (tag) ui.compSelected = tag;

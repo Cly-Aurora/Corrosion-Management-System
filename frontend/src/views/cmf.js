@@ -167,12 +167,15 @@ function renderBadActorsTab(st, allBadActors) {
     </tr>`;
   }).join('') : `<tr><td colspan="8" class="cmf-empty">当前筛选条件下无测厚异常项</td></tr>`;
 
+  const hasBadFilter = st.severity !== '全部' || st.srcFilter !== '全部来源' || st.typeFilter !== '全部类型' || Boolean(q);
   return `
     <div class="cmf-toolbar">
       <span class="cmf-toolbar-lab">来源</span>${srcBtns}
       <span class="cmf-tsep"></span>
       <span class="cmf-toolbar-lab">异常</span>${typeBtns}
+      ${hasBadFilter ? '<button type="button" class="btn sm" data-action="cmf-bad-clear">清空筛选</button>' : ''}
       <div class="cmf-spacer"></div>
+      <span class="comp-result-hint">显示 ${rows.length} / ${allBadActors.length} 项</span>
       <input id="cmf-bad-search" class="cmf-search" type="search" placeholder="筛选位号 / 测点 / 回路" value="${esc(st.badQuery || '')}">
     </div>
     <div class="cmf-table-wrap">
@@ -247,9 +250,13 @@ function renderIowTab(st, iowData) {
     </tr>`;
   }).join('') : `<tr><td colspan="6" class="cmf-empty">暂无任务改期与提前期审计记录</td></tr>`;
 
+  const hasIowFilter = st.severity !== '全部' || st.iowFilter !== '全部';
   return `
     <div class="cmf-toolbar">
       <span class="cmf-toolbar-lab">状态</span>${pills}
+      ${hasIowFilter ? '<button type="button" class="btn sm" data-action="cmf-iow-clear">清空筛选</button>' : ''}
+      <div class="cmf-spacer"></div>
+      <span class="comp-result-hint">显示 ${rows.length} / ${iowData.iows.length} 项</span>
     </div>
     <div class="cmf-table-wrap">
       <table class="grid">
@@ -473,6 +480,20 @@ if (typeof document !== 'undefined') {
     }
     if (action === 'cmf-iow-filter') {
       st.iowFilter = el.dataset.value || '全部';
+      render();
+      return;
+    }
+    if (action === 'cmf-bad-clear') {
+      st.severity = '全部';
+      st.srcFilter = '全部来源';
+      st.typeFilter = '全部类型';
+      st.badQuery = '';
+      render();
+      return;
+    }
+    if (action === 'cmf-iow-clear') {
+      st.severity = '全部';
+      st.iowFilter = '全部';
       render();
       return;
     }
